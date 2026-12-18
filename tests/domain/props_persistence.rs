@@ -48,12 +48,7 @@ fn add_new_text(
     tree.add_text_file(
         parent,
         name,
-        TextFileData {
-            byte_len: 80,
-            tokens: 20,
-            secret_hits: 0,
-            state: TextFileState::new(nat),
-        },
+        TextFileData::counted(80, 20, 0, TextFileState::new(nat)),
     )
     .expect("valid added file")
 }

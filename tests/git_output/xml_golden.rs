@@ -41,20 +41,19 @@ fn add_selected(
     tree.add_text_file(
         parent,
         name,
-        TextFileData {
+        TextFileData::counted(
             byte_len,
             tokens,
-            secret_hits: 0,
-            state: TextFileState::new(NaturalSelection::Included),
-        },
+            0,
+            TextFileState::new(NaturalSelection::Included),
+        ),
     )
     .expect("valid text entry")
 }
 
 fn build_golden_workspace_fixture() -> GoldenFixture {
     let ws = WorkspaceBuilder::new();
-    let main_body =
-        "fn main() {\r\n    let x = \"a < b && c > d ]]> </file>\";\r\n}\r\n".to_owned();
+    let main_body = "fn main() {\r\n    let x = \"a < b && c > d ]]></file>\";\r\n}\r\n".to_owned();
     let helper_body = "pub fn helper() -> &'static str { \"🚀 &amp; literal\" }\n".to_owned();
     let odd_body = "  leading spaces and no trailing newline".to_owned();
 
@@ -95,12 +94,12 @@ fn build_golden_workspace_fixture() -> GoldenFixture {
         .add_text_file(
             src,
             ".env",
-            TextFileData {
-                byte_len: env_len,
-                tokens: 5,
-                secret_hits: 1,
-                state: TextFileState::new(NaturalSelection::Excluded(NaturalExclusion::GitIgnore)),
-            },
+            TextFileData::counted(
+                env_len,
+                5,
+                1,
+                TextFileState::new(NaturalSelection::Excluded(NaturalExclusion::GitIgnore)),
+            ),
         )
         .expect(".env");
 
@@ -193,12 +192,7 @@ fn golden_selected_secret_file_still_emits_warning_marker_in_directory_structure
         .add_text_file(
             DirectoryTree::ROOT,
             "keys.ts",
-            TextFileData {
-                byte_len: 20,
-                tokens: 6,
-                secret_hits: 1,
-                state: TextFileState::new(NaturalSelection::Included),
-            },
+            TextFileData::counted(20, 6, 1, TextFileState::new(NaturalSelection::Included)),
         )
         .expect("add keys.ts");
     let contents = HashMap::from([(id, "export const k = 1;\n".to_owned())]);
@@ -316,12 +310,7 @@ fn golden_summary_caps_pruned_dirs_and_renders_all_discard_and_unselected_badges
             .add_text_file(
                 DirectoryTree::ROOT,
                 name,
-                TextFileData {
-                    byte_len: 10,
-                    tokens,
-                    secret_hits: 0,
-                    state,
-                },
+                TextFileData::counted(10, tokens, 0, state),
             )
             .expect("add text");
         contents.insert(id, String::new());

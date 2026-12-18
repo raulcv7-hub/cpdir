@@ -85,12 +85,12 @@ fn add_text(
     tree.add_text_file(
         parent,
         name,
-        TextFileData {
-            byte_len: u64::try_from(tokens).unwrap_or(0) * 4,
+        TextFileData::counted(
+            u64::try_from(tokens).unwrap_or(0) * 4,
             tokens,
             secret_hits,
-            state: TextFileState::new(natural),
-        },
+            TextFileState::new(natural),
+        ),
     )
     .expect("valid text fixture")
 }
@@ -299,12 +299,7 @@ fn tree_builder_rejects_illegal_parent_and_empty_names() {
         tree.add_text_file(
             bin_id,
             "c.rs",
-            TextFileData {
-                byte_len: 1,
-                tokens: 1,
-                secret_hits: 0,
-                state: TextFileState::new(NaturalSelection::Included),
-            },
+            TextFileData::counted(1, 1, 0, TextFileState::new(NaturalSelection::Included)),
         ),
         Err(TreeError::InvalidParent(bin_id))
     );

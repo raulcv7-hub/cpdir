@@ -131,12 +131,12 @@ fn clipboard_roundtrips_2_5_mib_unicode_xml_payload_without_truncation() {
             .add_text_file(
                 DirectoryTree::ROOT,
                 &name,
-                TextFileData {
+                TextFileData::counted(
                     byte_len,
-                    tokens: 120_000,
-                    secret_hits: 0,
-                    state: TextFileState::new(NaturalSelection::Included),
-                },
+                    120_000,
+                    0,
+                    TextFileState::new(NaturalSelection::Included),
+                ),
             )
             .expect("add shard");
         contents.insert(fid, content.clone());

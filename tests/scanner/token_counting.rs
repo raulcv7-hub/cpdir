@@ -44,7 +44,7 @@ fn corpus_token_rollups_handle_special_markers_and_ignored_folders() {
     let NodeKind::TextFile(gi_file) = &scan.tree.get(gitignore_id).expect("gi").kind else {
         panic!("expected text file for .gitignore");
     };
-    assert_eq!(gi_file.tokens, tok_gitignore);
+    assert_eq!(gi_file.token_count(), Some(tok_gitignore));
 
     let metrics = scan.tree.compute_metrics();
     assert_eq!(

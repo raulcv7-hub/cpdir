@@ -85,12 +85,12 @@ pub(super) fn build_fixture(
                 .add_text_file(
                     parent,
                     format!("{name}.rs"),
-                    TextFileData {
-                        byte_len: u64::try_from(tokens).unwrap_or(0) * 4,
+                    TextFileData::counted(
+                        u64::try_from(tokens).unwrap_or(0) * 4,
                         tokens,
                         secret_hits,
-                        state: TextFileState::new(natural),
-                    },
+                        TextFileState::new(natural),
+                    ),
                 )
                 .expect("valid text"),
             GenKind::Discarded(reason) => tree

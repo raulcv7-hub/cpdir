@@ -26,12 +26,12 @@ fn sanitizes_illegal_xml10_controls_and_fails_fast_on_missing_content() {
         .add_text_file(
             DirectoryTree::ROOT,
             "ansi.log",
-            TextFileData {
+            TextFileData::counted(
                 byte_len,
-                tokens: 10,
-                secret_hits: 0,
-                state: TextFileState::new(NaturalSelection::Included),
-            },
+                10,
+                0,
+                TextFileState::new(NaturalSelection::Included),
+            ),
         )
         .expect("add ansi.log");
 

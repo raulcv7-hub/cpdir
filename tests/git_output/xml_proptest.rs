@@ -110,12 +110,12 @@ proptest! {
                 .add_text_file(
                     DirectoryTree::ROOT,
                     &safe_name,
-                    TextFileData {
+                    TextFileData::counted(
                         byte_len,
-                        tokens: 10,
-                        secret_hits: 0,
-                        state: TextFileState::new(NaturalSelection::Included),
-                    },
+                        10,
+                        0,
+                        TextFileState::new(NaturalSelection::Included),
+                    ),
                 )
                 .expect("add file");
             contents.insert(node_id, ingested);
@@ -151,12 +151,12 @@ proptest! {
             .add_text_file(
                 dir,
                 &file_name,
-                TextFileData {
-                    byte_len: u64::try_from(body.len()).unwrap_or(0),
-                    tokens: 1,
-                    secret_hits: 0,
-                    state: TextFileState::new(NaturalSelection::Included),
-                },
+                TextFileData::counted(
+                    u64::try_from(body.len()).unwrap_or(0),
+                    1,
+                    0,
+                    TextFileState::new(NaturalSelection::Included),
+                ),
             )
             .expect("file");
 
@@ -211,12 +211,7 @@ proptest! {
                     .add_text_file(
                         dir_id,
                         &file_name,
-                        TextFileData {
-                            byte_len: 5,
-                            tokens: 2,
-                            secret_hits: 0,
-                            state: TextFileState::new(nat),
-                        },
+                        TextFileData::counted(5, 2, 0, TextFileState::new(nat)),
                     )
                     .expect("text");
                 contents.insert(fid, format!("// {idx}\n"));

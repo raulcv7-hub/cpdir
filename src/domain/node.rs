@@ -62,6 +62,30 @@ pub struct TextFileData {
     pub state: TextFileState,
 }
 
+impl TextFileData {
+    /// Creates metadata for a readable text file whose tokens have already been counted.
+    #[must_use]
+    pub const fn counted(
+        byte_len: u64,
+        tokens: usize,
+        secret_hits: usize,
+        state: TextFileState,
+    ) -> Self {
+        Self {
+            byte_len,
+            tokens,
+            secret_hits,
+            state,
+        }
+    }
+
+    /// Returns the counted `o200k_base` tokens if this file has been analyzed.
+    #[must_use]
+    pub const fn token_count(&self) -> Option<usize> {
+        Some(self.tokens)
+    }
+}
+
 /// Classification separating directories, discarded files, and readable text files.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NodeKind {
