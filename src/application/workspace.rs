@@ -4,7 +4,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::application::analyze::{
-    analyze_tree_contents, build_initial_tui_state, compute_xml_overhead_tokens,
+    analyze_tree_contents, build_git_context_summary, build_initial_tui_state,
+    compute_xml_overhead_tokens, saved_git_mode_from_state,
 };
 use crate::application::error::{AppError, RunOutcome};
 use crate::application::export::{ExportRequest, export_tree_to_clipboard};
@@ -14,9 +15,9 @@ use crate::application::reingest::{
     ingest_selected_uncounted,
 };
 use crate::config::limits::INLINE_CONTENT_CACHE_BYTES;
-use crate::domain::{GitContextSnapshot, NodeId};
+use crate::domain::{GitContextSnapshot, GitHistoryMode, NodeId};
 use crate::git::{GitContextConfig, extract_git_context};
-use crate::output::{ClipboardWriter, render_git_context_xml};
+use crate::output::ClipboardWriter;
 use crate::scanner::{
     ScanConfig, ScanError, release_large_unselected_contents, rescan_pruned_dir,
     scan_lazy_ignored_dir,
@@ -33,7 +34,7 @@ pub struct WorkspaceSession {
     contents: HashMap<NodeId, String>,
     xml_file_deltas: HashMap<NodeId, isize>,
     git_snapshot: Option<GitContextSnapshot>,
-    saved_git_enabled: Option<bool>,
+    saved_git_mode: Option<GitHistoryMode>,
     scan_config: ScanConfig,
     store: MemoryStore,
 }
@@ -114,14 +115,14 @@ impl WorkspaceSession {
         }
 
         let mut state = build_initial_tui_state(loaded.tree, git_snapshot.as_ref(), saved.as_ref());
-        let saved_git_enabled = saved.and_then(|prev| prev.git_context_enabled);
+        let saved_git_mode = saved_git_mode_from_state(saved.as_ref());
         let session = Self {
             target_dir: target_dir.to_path_buf(),
             display_abs_path: resolve_display_abs_path(target_dir),
             contents: loaded.contents,
             xml_file_deltas: loaded.xml_file_deltas,
             git_snapshot,
-            saved_git_enabled,
+            saved_git_mode,
             scan_config,
             store,
         };
@@ -139,11 +140,8 @@ impl WorkspaceSession {
             state.set_git_pending(false);
             return;
         };
-        let git_tokens = TokenCounter::o200k().map_or(0, |counter| {
-            let xml = render_git_context_xml(&snap);
-            counter.count(&xml)
-        });
-        state.attach_git_context(git_tokens, self.saved_git_enabled);
+        let summary = build_git_context_summary(&snap);
+        state.attach_git_summary(summary, self.saved_git_mode);
         self.git_snapshot = Some(snap);
     }
 
@@ -283,7 +281,7 @@ impl WorkspaceSession {
             target_dir: &self.target_dir,
             max_file_bytes: self.scan_config.max_file_bytes,
             git_snapshot: self.git_snapshot.as_ref(),
-            include_git: state.include_git_context(),
+            git_mode: state.git_history_mode(),
             has_git: state.has_git_context(),
             abs_root_path: Some(self.display_abs_path.as_str()),
             fallback_tokens: state.total_effective_tokens(),

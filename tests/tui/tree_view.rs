@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use cpdir::application::{RunOutcome, WorkspaceSession};
 use cpdir::domain::{
-    DirectoryTree, NaturalExclusion, NaturalSelection, TextFileData, TextFileState,
+    DirectoryTree, GitHistoryMode, NaturalExclusion, NaturalSelection, TextFileData, TextFileState,
     format_token_count,
 };
 use cpdir::git::GitContextConfig;
@@ -119,6 +119,7 @@ fn tui_xml_emits_escaped_root_path_without_path_toggle_chrome() {
         &contents,
         XmlRenderOptions {
             git_context: None,
+            git_mode: GitHistoryMode::Off,
             abs_root_path: Some(r"C:\Work\R&D <proj>\A&B"),
         },
     )
@@ -169,6 +170,7 @@ fn tui_header_live_tokens_track_summary_structure_root_path_and_clipboard_payloa
         session.contents(),
         XmlRenderOptions {
             git_context: None,
+            git_mode: GitHistoryMode::Off,
             abs_root_path: Some(session.display_abs_path()),
         },
     )

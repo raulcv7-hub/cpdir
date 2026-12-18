@@ -6,7 +6,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph};
 
-use crate::domain::CategoryCounts;
+use crate::domain::{CategoryCounts, GitHistoryMode};
 use crate::tui::state::TuiAppState;
 use crate::tui::view::theme::{
     format_token_count, sanitize_tui_label, secret_marker_style, total_tokens_style,
@@ -179,23 +179,40 @@ fn git_status_span(state: &TuiAppState, compact: bool) -> Span<'static> {
             Style::new().fg(Color::Rgb(245, 210, 75)),
         );
     }
-    if state.include_git_context() {
-        let git_tokens = state.git_context_tokens();
-        let label = match (compact, git_tokens > 0) {
-            (true, true) => format!("G:+{}", format_token_count(git_tokens)),
-            (true, false) => "G:ON".to_owned(),
-            (false, true) => format!("Git: ON (+{})", format_token_count(git_tokens)),
-            (false, false) => "Git: ON".to_owned(),
-        };
-        Span::styled(label, Style::new().fg(Color::Rgb(85, 220, 125)))
-    } else {
-        Span::styled(
+    let mode = state.git_history_mode();
+    if mode == GitHistoryMode::Off {
+        return Span::styled(
             if compact { "G:OFF" } else { "Git: OFF" },
             Style::new()
                 .fg(Color::Rgb(120, 125, 135))
                 .add_modifier(Modifier::DIM),
-        )
+        );
     }
+
+    let git_tokens = state.git_context_tokens();
+    let mode_tag = match mode {
+        GitHistoryMode::Full => "Full",
+        GitHistoryMode::Recent50 => "50",
+        GitHistoryMode::Off => "OFF",
+    };
+    let branch = state
+        .git_summary()
+        .map_or_default(|s| sanitize_tui_label(&s.branch));
+
+    let label = match (compact, branch.is_empty(), git_tokens > 0) {
+        (true, _, true) => format!("G:+{}", format_token_count(git_tokens)),
+        (true, _, false) => "G:ON".to_owned(),
+        (false, true, true) => format!("Git: ON (+{})", format_token_count(git_tokens)),
+        (false, true, false) => "Git: ON".to_owned(),
+        (false, false, true) => {
+            format!(
+                "Git: ON ({branch}, {mode_tag} +{})",
+                format_token_count(git_tokens)
+            )
+        }
+        (false, false, false) => format!("Git: ON ({branch}, {mode_tag})"),
+    };
+    Span::styled(label, Style::new().fg(Color::Rgb(85, 220, 125)))
 }
 
 const fn toggle_hint_color(enabled: bool) -> Color {

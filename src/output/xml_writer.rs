@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::fmt;
 use std::hash::BuildHasher;
 
-use crate::domain::{DirectoryTree, GitContextSnapshot, NodeId, NodeKind};
-use crate::output::git_xml::render_git_context;
+use crate::domain::{DirectoryTree, GitContextSnapshot, GitHistoryMode, NodeId, NodeKind};
+use crate::output::git_xml::render_git_context_with_mode;
 use crate::output::summary_xml::{XmlRenderOptions, render_xml_header_sections};
 use crate::output::xml_escape::{push_cdata_xml_body, push_escaped_xml_attr};
 
@@ -50,6 +50,7 @@ pub fn render_strict_xml<S: BuildHasher>(
         contents,
         XmlRenderOptions {
             git_context,
+            git_mode: GitHistoryMode::Full,
             abs_root_path: None,
         },
     )
@@ -73,7 +74,7 @@ pub fn render_strict_xml_with_options<S: BuildHasher>(
     render_xml_header_sections(tree, options.abs_root_path, &mut xml);
 
     if let Some(git) = options.git_context {
-        render_git_context(git, &mut xml);
+        render_git_context_with_mode(git, options.git_mode, &mut xml);
     }
 
     xml.push_str("  <files>\n");

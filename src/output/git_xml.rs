@@ -26,10 +26,6 @@ pub fn render_git_context_xml_for_mode(git: &GitContextSnapshot, mode: GitHistor
     out
 }
 
-pub(crate) fn render_git_context(git: &GitContextSnapshot, out: &mut String) {
-    render_git_context_with_mode(git, GitHistoryMode::Full, out);
-}
-
 pub(crate) fn render_git_context_with_mode(
     git: &GitContextSnapshot,
     mode: GitHistoryMode,

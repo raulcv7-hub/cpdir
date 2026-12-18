@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use crate::domain::{
-    DirLoadState, DirectoryTree, FileDiscardReason, FileTokens, GitContextSnapshot,
+    DirLoadState, DirectoryTree, FileDiscardReason, FileTokens, GitContextSnapshot, GitHistoryMode,
     NaturalExclusion, NodeKind, PrunedDir, UnselectedReason, format_byte_size, format_token_count,
 };
 use crate::output::xml_escape::{push_escaped_xml_attr, push_escaped_xml_text};
@@ -15,6 +15,8 @@ const MAX_SUMMARY_PRUNED_DIRS: usize = 12;
 pub struct XmlRenderOptions<'a> {
     /// Optional Git repository metadata rendered in `<git_context>`.
     pub git_context: Option<&'a GitContextSnapshot>,
+    /// Selected commit history profile (`Full`, `Recent50`, or `Off`).
+    pub git_mode: GitHistoryMode,
     /// Optional normalized absolute root path emitted as `root_path` on `<context_summary>`.
     pub abs_root_path: Option<&'a str>,
 }

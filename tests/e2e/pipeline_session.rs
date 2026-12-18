@@ -4,7 +4,7 @@ use std::fs;
 
 use cpdir::application::{AppError, RunOutcome, WorkspaceSession};
 use cpdir::config::limits::DEFAULT_RESCAN_MAX_ENTRIES;
-use cpdir::domain::{FileDiscardReason, InspectorTab};
+use cpdir::domain::{FileDiscardReason, GitHistoryMode, InspectorTab};
 use cpdir::git::GitContextConfig;
 use cpdir::output::ClipboardError;
 use cpdir::scanner::{ContentHydrationError, ScanConfig, ScanError};
@@ -116,6 +116,79 @@ fn workspace_session_open_reingest_export_and_memory_roundtrip() {
         parsed2.context_summary.expect("summary 2").root_path,
         Some(expected_abs)
     );
+}
+
+#[test]
+fn workspace_session_switches_git_history_full_50_off_with_live_tokens_and_persistence() {
+    let ws = WorkspaceBuilder::new();
+    let state_ws = WorkspaceBuilder::new();
+    let git = GitRepoHarness::init(ws.root());
+    ws.write_text("counter.txt", "0\n");
+
+    for idx in 0..55 {
+        ws.write_text("counter.txt", &format!("{idx}\n"));
+        git.commit_all(&format!("chore: step {idx}"), None);
+    }
+
+    let store = MemoryStore::in_dir(state_ws.root());
+    let (mut session, mut state) = WorkspaceSession::open(
+        ws.root(),
+        store.clone(),
+        ScanConfig::default(),
+        GitContextConfig::default(),
+    )
+    .expect("open workspace with 55 commits");
+
+    assert_eq!(state.git_history_mode(), GitHistoryMode::Full);
+    assert_eq!(state.git_summary().map(|s| s.commit_count), Some(55));
+    let tok_full = state.total_effective_tokens();
+
+    state.cycle_git_history_mode();
+    assert_eq!(state.git_history_mode(), GitHistoryMode::Recent50);
+    let tok_50 = state.total_effective_tokens();
+    assert!(tok_50 < tok_full);
+
+    state.request_copy();
+    let clip50 = RecordingClipboard::default();
+    session
+        .export_clipboard(&state, &clip50)
+        .expect("export 50");
+    assert!(clip50.copied.borrow()[0].contains("<recent_commits count=\"50\">"));
+
+    let (mut session2, mut state2) = WorkspaceSession::open(
+        ws.root(),
+        store.clone(),
+        ScanConfig::default(),
+        GitContextConfig::default(),
+    )
+    .expect("reopen with Recent50");
+    assert_eq!(state2.git_history_mode(), GitHistoryMode::Recent50);
+    assert_eq!(state2.total_effective_tokens(), tok_50);
+
+    state2.cycle_git_history_mode();
+    assert_eq!(state2.git_history_mode(), GitHistoryMode::Off);
+    let tok_off = state2.total_effective_tokens();
+    assert!(tok_off < tok_50);
+
+    state2.request_copy();
+    let clip_off = RecordingClipboard::default();
+    session2
+        .export_clipboard(&state2, &clip_off)
+        .expect("export off");
+    assert!(
+        !parse_strict_xml(&clip_off.copied.borrow()[0])
+            .expect("xml")
+            .has_git_context
+    );
+
+    let (_session3, state3) = WorkspaceSession::open(
+        ws.root(),
+        store,
+        ScanConfig::default(),
+        GitContextConfig::default(),
+    )
+    .expect("reopen with Off");
+    assert_eq!(state3.git_history_mode(), GitHistoryMode::Off);
 }
 
 #[test]

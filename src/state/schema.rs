@@ -8,6 +8,16 @@ use serde::{Deserialize, Serialize};
 /// Current on-disk JSON schema version for Expand/Contract evolution safety.
 pub const STATE_SCHEMA_VERSION: u32 = 1;
 
+/// Persisted `<git_context>` history depth preference when different from default `Full`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavedGitMode {
+    /// Emit only the 50 most recent commits in `<git_context>`.
+    Recent50,
+    /// Omit `<git_context>` completely.
+    Off,
+}
+
 /// Persisted selection deltas and optional toggles for a single workspace directory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedWorkspaceState {
@@ -19,9 +29,12 @@ pub struct SavedWorkspaceState {
     /// Minimal delta map of explicit user overrides (`false` = excluded, `true` = included).
     #[serde(default)]
     pub overrides: BTreeMap<String, bool>,
-    /// Persisted `<git_context>` toggle when explicitly disabled (`Some(false)`).
+    /// Legacy persisted `<git_context>` toggle when explicitly disabled (`Some(false)`).
     #[serde(default)]
     pub git_context_enabled: Option<bool>,
+    /// Persisted `<git_context>` history mode when changed from default `Full`.
+    #[serde(default)]
+    pub git_history_mode: Option<SavedGitMode>,
 }
 
 impl SavedWorkspaceState {
@@ -37,13 +50,30 @@ impl SavedWorkspaceState {
             workspace_path: workspace_path.into(),
             overrides,
             git_context_enabled,
+            git_history_mode: None,
         }
+    }
+
+    /// Attaches an explicit non-default Git history depth preference.
+    #[must_use]
+    pub const fn with_git_history_mode(mut self, mode: Option<SavedGitMode>) -> Self {
+        self.git_history_mode = mode;
+        self
+    }
+
+    /// Resolves the saved Git history preference while honoring legacy v1 `git_context_enabled`.
+    #[must_use]
+    pub fn effective_git_mode(&self) -> Option<SavedGitMode> {
+        self.git_history_mode
+            .or_else(|| (self.git_context_enabled == Some(false)).then_some(SavedGitMode::Off))
     }
 
     /// Returns `true` when there are no non-default overrides or toggles left to store.
     #[must_use]
     pub fn is_default_empty(&self) -> bool {
-        self.overrides.is_empty() && self.git_context_enabled.is_none()
+        self.overrides.is_empty()
+            && self.git_context_enabled.is_none()
+            && self.git_history_mode.is_none()
     }
 }
 

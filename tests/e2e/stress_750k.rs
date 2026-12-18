@@ -160,6 +160,7 @@ fn resilience_handles_corrupt_memory_deleted_hydration_and_path_variants() {
         workspace_path: "x".to_owned(),
         overrides: BTreeMap::new(),
         git_context_enabled: None,
+        git_history_mode: None,
     };
     fs::write(&state_path, serde_json::to_string(&future).expect("json")).expect("write future");
     assert_eq!(

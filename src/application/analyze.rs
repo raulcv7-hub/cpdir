@@ -6,17 +6,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::application::error::AppError;
 use crate::config::limits::{
-    DEFAULT_TOKEN_AUTO_DESELECT_THRESHOLD, INLINE_XML_DELTA_BODY_CAP_BYTES,
+    DEFAULT_GIT_RECENT_COMMIT_PRESET, DEFAULT_TOKEN_AUTO_DESELECT_THRESHOLD,
+    INLINE_XML_DELTA_BODY_CAP_BYTES,
 };
-use crate::domain::{DirectoryTree, GitContextSnapshot, NodeId, NodeKind};
+use crate::domain::{DirectoryTree, GitContextSnapshot, GitHistoryMode, NodeId, NodeKind};
 use crate::output::{
-    file_xml_wrapper_fragments, render_git_context_xml, render_selected_file_xml,
+    file_xml_wrapper_fragments, render_git_context_xml_for_mode, render_selected_file_xml,
     render_xml_structure_envelope,
 };
 use crate::security::{SecretScanner, populate_secret_hits};
-use crate::state::SavedWorkspaceState;
+use crate::state::{SavedGitMode, SavedWorkspaceState};
 use crate::tokens::{TokenCounter, populate_token_counts};
-use crate::tui::TuiAppState;
+use crate::tui::{GitContextSummary, TuiAppState};
 
 /// Populates `o200k_base` token counts and heuristic secret hits across `tree`.
 ///
@@ -97,24 +98,70 @@ pub(super) fn compute_xml_overhead_tokens(
     Ok(usize::try_from(base.saturating_add(net_delta).max(0)).unwrap_or(0))
 }
 
+pub(super) fn build_git_context_summary(snap: &GitContextSnapshot) -> GitContextSummary {
+    let (tokens_full, tokens_recent_50) = TokenCounter::o200k().map_or((0, 0), |counter| {
+        let full_xml = render_git_context_xml_for_mode(snap, GitHistoryMode::Full);
+        let full_tok = counter.count(&full_xml);
+        let recent_tok = if snap.recent_commits.len() > DEFAULT_GIT_RECENT_COMMIT_PRESET {
+            let recent_xml = render_git_context_xml_for_mode(snap, GitHistoryMode::Recent50);
+            counter.count(&recent_xml)
+        } else {
+            full_tok
+        };
+        (full_tok, recent_tok)
+    });
+
+    GitContextSummary {
+        branch: short_branch_name(&snap.branch),
+        head_sha: snap.head_sha.clone(),
+        commit_count: snap.recent_commits.len(),
+        history_truncated: snap.history_truncated,
+        tokens_full,
+        tokens_recent_50,
+    }
+}
+
+pub(super) fn saved_git_mode_from_state(
+    saved: Option<&SavedWorkspaceState>,
+) -> Option<GitHistoryMode> {
+    saved
+        .and_then(SavedWorkspaceState::effective_git_mode)
+        .map(|m| match m {
+            SavedGitMode::Recent50 => GitHistoryMode::Recent50,
+            SavedGitMode::Off => GitHistoryMode::Off,
+        })
+}
+
 pub(super) fn build_initial_tui_state(
     tree: DirectoryTree,
     git_snapshot: Option<&GitContextSnapshot>,
     saved: Option<&SavedWorkspaceState>,
 ) -> TuiAppState {
     let mut state = TuiAppState::new(tree, git_snapshot.is_some());
-    if let Some(snap) = git_snapshot
-        && let Ok(counter) = TokenCounter::o200k()
-    {
-        let git_xml = render_git_context_xml(snap);
-        state.set_git_context_tokens(counter.count(&git_xml));
-    }
-    if let Some(prev) = saved
-        && let Some(git_enabled) = prev.git_context_enabled
-    {
-        state.set_include_git_context(git_enabled);
+    if let Some(snap) = git_snapshot {
+        let summary = build_git_context_summary(snap);
+        state.attach_git_summary(summary, saved_git_mode_from_state(saved));
     }
     state
+}
+
+fn short_branch_name(raw_branch: &str) -> String {
+    let no_prefix = raw_branch
+        .strip_prefix("No commits yet on ")
+        .unwrap_or(raw_branch);
+    let base = no_prefix
+        .split("...")
+        .next()
+        .unwrap_or(no_prefix)
+        .split(" [")
+        .next()
+        .unwrap_or(no_prefix)
+        .trim();
+    if base.is_empty() {
+        "HEAD".to_owned()
+    } else {
+        base.to_owned()
+    }
 }
 
 fn count_empty_tag_tokens(counter: TokenCounter, rel_path: &str) -> usize {

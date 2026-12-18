@@ -1,7 +1,7 @@
 //! Core TUI state coordinating directory metrics, navigation, context accounting, and modals.
 
-use crate::domain::{DirectoryTree, NodeKind, TreeMetrics, VisibleRow};
-use crate::tui::state::context_tokens::ContextTokenState;
+use crate::domain::{DirectoryTree, GitHistoryMode, NodeKind, TreeMetrics, VisibleRow};
+use crate::tui::state::context_tokens::{ContextTokenState, GitContextSummary};
 use crate::tui::state::inspector::InspectorState;
 use crate::tui::state::modes::{ActiveModal, AppExitAction, PendingLazyDir, UiMode};
 use crate::tui::state::tree_nav::TreeNavigator;
@@ -113,27 +113,43 @@ impl TuiAppState {
     }
 
     /// Marks background Git extraction pending or finished.
-    pub const fn set_git_pending(&mut self, pending: bool) {
+    pub fn set_git_pending(&mut self, pending: bool) {
         self.context.set_git_pending(pending);
     }
 
-    /// Attaches resolved Git metadata tokens and initial toggle state from background loading.
-    pub fn attach_git_context(&mut self, tokens: usize, saved_enabled: Option<bool>) {
-        self.context.attach_git_context(tokens, saved_enabled);
+    /// Attaches resolved Git summary tokens and optional persisted mode.
+    pub fn attach_git_summary(
+        &mut self,
+        summary: GitContextSummary,
+        saved_mode: Option<GitHistoryMode>,
+    ) {
+        self.context.attach_git_summary(summary, saved_mode);
+    }
+
+    /// Returns the active Git history depth profile (`Off` outside Git repositories).
+    #[must_use]
+    pub const fn git_history_mode(&self) -> GitHistoryMode {
+        self.context.git_history_mode()
+    }
+
+    /// Returns the compact Git summary metadata when inside a Git repository.
+    #[must_use]
+    pub const fn git_summary(&self) -> Option<&GitContextSummary> {
+        self.context.git_summary()
     }
 
     /// Returns `true` when `<git_context>` will be included in the copied XML.
     #[must_use]
-    pub const fn include_git_context(&self) -> bool {
+    pub fn include_git_context(&self) -> bool {
         self.context.include_git_context()
     }
 
     /// Stores the `o200k_base` token count of `<git_context>` for live header updates.
-    pub const fn set_git_context_tokens(&mut self, tokens: usize) {
+    pub fn set_git_context_tokens(&mut self, tokens: usize) {
         self.context.set_git_context_tokens(tokens);
     }
 
-    /// Returns the `o200k_base` token count contributed by `<git_context>` when enabled.
+    /// Returns the `o200k_base` token count contributed by the active Git mode.
     #[must_use]
     pub const fn git_context_tokens(&self) -> usize {
         self.context.git_context_tokens()
@@ -163,14 +179,24 @@ impl TuiAppState {
         self.selection_revision
     }
 
-    /// Overrides the initial Git toggle state (e.g., from persisted directory settings).
-    pub const fn set_include_git_context(&mut self, enabled: bool) {
+    /// Overrides the active Git inclusion state (defaulting enabled state to `Full`).
+    pub fn set_include_git_context(&mut self, enabled: bool) {
         self.context.set_include_git_context(enabled);
     }
 
-    /// Toggles inclusion of `<git_context>` when inside a Git repository.
-    pub const fn toggle_git_context(&mut self) {
+    /// Sets a specific Git history mode when inside a Git repository.
+    pub fn set_git_history_mode(&mut self, mode: GitHistoryMode) {
+        self.context.set_git_history_mode(mode);
+    }
+
+    /// Toggles inclusion of `<git_context>` between `Full` and `Off`.
+    pub fn toggle_git_context(&mut self) {
         self.context.toggle_git_context();
+    }
+
+    /// Cycles Git history mode (`Full -> Recent50 -> Off -> Full`, skipping `Recent50` at <=50).
+    pub fn cycle_git_history_mode(&mut self) {
+        self.context.cycle_git_history_mode();
     }
 
     /// Returns the current UI mode (main tree or active modal).
