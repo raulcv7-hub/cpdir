@@ -11,8 +11,6 @@ pub enum CliCommand {
     Run {
         /// Target workspace directory to inspect and copy.
         target_dir: PathBuf,
-        /// Whether to include the normalized `root_path` attribute inside `<context_summary>`.
-        include_abs_path: bool,
     },
     /// Opt-in Windows 11 Explorer `HKCU` context-menu install or `.reg` template export.
     Install {
@@ -82,7 +80,6 @@ where
     let mut iter = args.into_iter();
     let _program = iter.next();
     let mut target_dir: Option<PathBuf> = None;
-    let mut include_abs_path = false;
     let mut end_of_flags = false;
 
     while let Some(raw) = iter.next() {
@@ -91,10 +88,6 @@ where
             match s {
                 "-h" | "--help" => return Ok(CliCommand::Help),
                 "-V" | "--version" => return Ok(CliCommand::Version),
-                "--abs-path" => {
-                    include_abs_path = true;
-                    continue;
-                }
                 "-y" | "--yes" | "--export-reg" => {
                     return Err(CliParseError::UnsupportedFlag {
                         flag: s.to_owned(),
@@ -112,10 +105,10 @@ where
                     continue;
                 }
                 _ if s.starts_with('-') => return Err(CliParseError::UnknownFlag(s.to_owned())),
-                "install" if target_dir.is_none() && !include_abs_path => {
+                "install" if target_dir.is_none() => {
                     return parse_install_args(iter);
                 }
-                "uninstall" if target_dir.is_none() && !include_abs_path => {
+                "uninstall" if target_dir.is_none() => {
                     return parse_uninstall_args(iter);
                 }
                 _ => {}
@@ -137,7 +130,6 @@ where
 
     Ok(CliCommand::Run {
         target_dir: target_dir.unwrap_or_else(|| PathBuf::from(".")),
-        include_abs_path,
     })
 }
 
@@ -177,13 +169,12 @@ pub const fn usage_text() -> &'static str {
     concat!(
         "cpdir - copy directory XML context to the Windows clipboard\n\n",
         "USAGE:\n",
-        "  cpdir [OPTIONS] [DIRECTORY]\n",
+        "  cpdir [DIRECTORY]\n",
         "  cpdir install [--yes] [--export-reg <PATH>]\n",
         "  cpdir uninstall [--yes]\n",
         "  cpdir [-h | --help]\n",
         "  cpdir [-V | --version]\n\n",
         "OPTIONS:\n",
-        "      --abs-path           Include normalized root_path in <context_summary>\n",
         "  -y, --yes                Skip confirmation prompt for install/uninstall\n",
         "      --export-reg <PATH>  Export UTF-16LE .reg file without writing Registry\n",
     )
@@ -218,12 +209,6 @@ where
                 let raw_path = &s["--export-reg=".len()..];
                 export_reg = Some(parse_reg_path(OsString::from(raw_path))?);
             }
-            "--abs-path" => {
-                return Err(CliParseError::UnsupportedFlag {
-                    flag: s.to_owned(),
-                    command: "install",
-                });
-            }
             _ if s.starts_with('-') => return Err(CliParseError::UnknownFlag(s.to_owned())),
             _ => return Err(CliParseError::UnexpectedArgument(s.to_owned())),
         }
@@ -250,7 +235,7 @@ where
             "-h" | "--help" => return Ok(CliCommand::Help),
             "-V" | "--version" => return Ok(CliCommand::Version),
             "-y" | "--yes" => yes = true,
-            "--abs-path" | "--export-reg" => {
+            "--export-reg" => {
                 return Err(CliParseError::UnsupportedFlag {
                     flag: s.to_owned(),
                     command: "uninstall",

@@ -157,10 +157,10 @@ impl TuiAppState {
             .total_effective_tokens(self.metrics.counts.selected_tokens)
     }
 
-    /// Returns a collision-free monotonic revision identifying when XML overhead needs refresh.
+    /// Returns a monotonic revision identifying when XML overhead needs refresh.
     #[must_use]
-    pub const fn overhead_fingerprint(&self) -> (u64, bool) {
-        (self.selection_revision, self.include_abs_path())
+    pub const fn overhead_fingerprint(&self) -> u64 {
+        self.selection_revision
     }
 
     /// Overrides the initial Git toggle state (e.g., from persisted directory settings).
@@ -171,22 +171,6 @@ impl TuiAppState {
     /// Toggles inclusion of `<git_context>` when inside a Git repository.
     pub const fn toggle_git_context(&mut self) {
         self.context.toggle_git_context();
-    }
-
-    /// Returns `true` when normalized `root_path` will be emitted inside `<context_summary>`.
-    #[must_use]
-    pub const fn include_abs_path(&self) -> bool {
-        self.context.include_abs_path()
-    }
-
-    /// Sets opt-in `root_path` emission state (defaults to `false` for privacy).
-    pub const fn set_include_abs_path(&mut self, enabled: bool) {
-        self.context.set_include_abs_path(enabled);
-    }
-
-    /// Toggles opt-in `root_path` emission inside `<context_summary>`.
-    pub const fn toggle_abs_path(&mut self) {
-        self.context.toggle_abs_path();
     }
 
     /// Returns the current UI mode (main tree or active modal).

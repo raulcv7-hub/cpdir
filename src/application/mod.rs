@@ -33,7 +33,6 @@ pub use workspace::WorkspaceSession;
 /// fails.
 pub fn run_interactive(
     target_dir: &Path,
-    include_abs_path: bool,
     clipboard: &dyn ClipboardWriter,
 ) -> Result<RunOutcome, AppError> {
     if !target_dir.is_dir() {
@@ -50,7 +49,6 @@ pub fn run_interactive(
         &mut guard,
         &LoadConfig {
             target_dir,
-            include_abs_path,
             store: MemoryStore::default_system(),
             scan_config: ScanConfig::default(),
             git_config: GitContextConfig::default(),

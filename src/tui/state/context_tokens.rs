@@ -11,7 +11,6 @@ enum GitContextStatus {
 pub(super) struct ContextTokenState {
     git: GitContextStatus,
     xml_overhead_tokens: usize,
-    include_abs_path: bool,
 }
 
 impl ContextTokenState {
@@ -27,7 +26,6 @@ impl ContextTokenState {
         Self {
             git,
             xml_overhead_tokens: 0,
-            include_abs_path: false,
         }
     }
 
@@ -100,17 +98,5 @@ impl ContextTokenState {
         if let GitContextStatus::Ready { enabled, .. } = &mut self.git {
             *enabled = !*enabled;
         }
-    }
-
-    pub(super) const fn include_abs_path(self) -> bool {
-        self.include_abs_path
-    }
-
-    pub(super) const fn set_include_abs_path(&mut self, enabled: bool) {
-        self.include_abs_path = enabled;
-    }
-
-    pub(super) const fn toggle_abs_path(&mut self) {
-        self.include_abs_path = !self.include_abs_path;
     }
 }

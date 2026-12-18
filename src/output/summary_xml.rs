@@ -15,7 +15,7 @@ const MAX_SUMMARY_PRUNED_DIRS: usize = 12;
 pub struct XmlRenderOptions<'a> {
     /// Optional Git repository metadata rendered in `<git_context>`.
     pub git_context: Option<&'a GitContextSnapshot>,
-    /// Optional normalized absolute root path emitted as `root_path` when opt-in `[p]` is active.
+    /// Optional normalized absolute root path emitted as `root_path` on `<context_summary>`.
     pub abs_root_path: Option<&'a str>,
 }
 

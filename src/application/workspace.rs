@@ -149,17 +149,16 @@ impl WorkspaceSession {
 
     /// Recomputes XML summary, directory structure, and file-tag token overhead for `state`.
     pub fn refresh_xml_overhead(&self, state: &mut TuiAppState) {
-        let abs_root_path = state
-            .include_abs_path()
-            .then_some(self.display_abs_path.as_str());
-        if let Ok(tokens) =
-            compute_xml_overhead_tokens(state.tree(), abs_root_path, &self.xml_file_deltas)
-        {
+        if let Ok(tokens) = compute_xml_overhead_tokens(
+            state.tree(),
+            Some(self.display_abs_path.as_str()),
+            &self.xml_file_deltas,
+        ) {
             state.set_xml_overhead_tokens(tokens);
         }
     }
 
-    /// Returns the normalized absolute path used when opt-in `root_path` emission is enabled.
+    /// Returns the normalized absolute workspace path emitted in `<context_summary>`.
     #[must_use]
     pub fn display_abs_path(&self) -> &str {
         &self.display_abs_path
@@ -286,9 +285,7 @@ impl WorkspaceSession {
             git_snapshot: self.git_snapshot.as_ref(),
             include_git: state.include_git_context(),
             has_git: state.has_git_context(),
-            abs_root_path: state
-                .include_abs_path()
-                .then_some(self.display_abs_path.as_str()),
+            abs_root_path: Some(self.display_abs_path.as_str()),
             fallback_tokens: state.total_effective_tokens(),
         };
         export_tree_to_clipboard(

@@ -43,10 +43,7 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        CliCommand::Run {
-            target_dir,
-            include_abs_path,
-        } => match run_interactive(&target_dir, include_abs_path, &SystemClipboard) {
+        CliCommand::Run { target_dir } => match run_interactive(&target_dir, &SystemClipboard) {
             Ok(RunOutcome::Copied {
                 files,
                 tokens,

@@ -42,8 +42,6 @@ pub(super) fn render_header(frame: &mut Frame<'_>, area: Rect, state: &TuiAppSta
         top_spans.push(Span::raw(sep));
         top_spans.push(git_status_span(state, compact_hdr));
     }
-    top_spans.push(Span::raw(sep));
-    top_spans.push(path_status_span(state.include_abs_path(), compact_hdr));
 
     let mut lines = vec![Line::from(top_spans)];
     if area.height >= 4 {
@@ -120,11 +118,6 @@ pub(super) fn render_footer(frame: &mut Frame<'_>, area: Rect, state: &TuiAppSta
         ));
     }
     hints.push((
-        "[p]",
-        if compact { " Path" } else { "" },
-        toggle_hint_color(state.include_abs_path()),
-    ));
-    hints.push((
         "[?]",
         if wide { " Help" } else { "" },
         Color::Rgb(205, 130, 255),
@@ -198,22 +191,6 @@ fn git_status_span(state: &TuiAppState, compact: bool) -> Span<'static> {
     } else {
         Span::styled(
             if compact { "G:OFF" } else { "Git: OFF" },
-            Style::new()
-                .fg(Color::Rgb(120, 125, 135))
-                .add_modifier(Modifier::DIM),
-        )
-    }
-}
-
-fn path_status_span(enabled: bool, compact: bool) -> Span<'static> {
-    if enabled {
-        Span::styled(
-            if compact { "P:ON" } else { "Path: ON" },
-            Style::new().fg(Color::Rgb(85, 220, 125)),
-        )
-    } else {
-        Span::styled(
-            if compact { "P:OFF" } else { "Path: OFF" },
             Style::new()
                 .fg(Color::Rgb(120, 125, 135))
                 .add_modifier(Modifier::DIM),

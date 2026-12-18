@@ -32,42 +32,18 @@ fn cli_normalizes_explorer_drive_root_quotes_unc_and_rejects_invalid_args() {
         parse_cli_args(["cpdir"]),
         Ok(CliCommand::Run {
             target_dir: PathBuf::from("."),
-            include_abs_path: false,
         })
     );
     assert_eq!(
-        parse_cli_args(["cpdir", "--abs-path"]),
-        Ok(CliCommand::Run {
-            target_dir: PathBuf::from("."),
-            include_abs_path: true,
-        })
-    );
-    assert_eq!(
-        parse_cli_args(["cpdir", "--abs-path", r"C:\Work\proj"]),
+        parse_cli_args(["cpdir", r"C:\Work\proj"]),
         Ok(CliCommand::Run {
             target_dir: PathBuf::from(r"C:\Work\proj"),
-            include_abs_path: true,
-        })
-    );
-    assert_eq!(
-        parse_cli_args(["cpdir", r"C:\Work\proj", "--abs-path"]),
-        Ok(CliCommand::Run {
-            target_dir: PathBuf::from(r"C:\Work\proj"),
-            include_abs_path: true,
-        })
-    );
-    assert_eq!(
-        parse_cli_args(["cpdir", "--", "--abs-path"]),
-        Ok(CliCommand::Run {
-            target_dir: PathBuf::from("--abs-path"),
-            include_abs_path: false,
         })
     );
     assert_eq!(
         parse_cli_args(["cpdir", "--", "-dash-folder"]),
         Ok(CliCommand::Run {
             target_dir: PathBuf::from("-dash-folder"),
-            include_abs_path: false,
         })
     );
     assert_eq!(parse_cli_args(["cpdir", "--help"]), Ok(CliCommand::Help));
@@ -75,6 +51,10 @@ fn cli_normalizes_explorer_drive_root_quotes_unc_and_rejects_invalid_args() {
     assert_eq!(
         parse_cli_args(["cpdir", "--unknown"]),
         Err(CliParseError::UnknownFlag("--unknown".to_owned()))
+    );
+    assert_eq!(
+        parse_cli_args(["cpdir", "--abs-path"]),
+        Err(CliParseError::UnknownFlag("--abs-path".to_owned()))
     );
     assert_eq!(
         parse_cli_args(["cpdir", "one", "two"]),
@@ -121,21 +101,12 @@ fn cli_parses_install_and_uninstall_subcommands_with_escape_hatch() {
         parse_cli_args(["cpdir", "--", "install"]),
         Ok(CliCommand::Run {
             target_dir: PathBuf::from("install"),
-            include_abs_path: false,
         })
     );
     assert_eq!(
         parse_cli_args(["cpdir", "./install"]),
         Ok(CliCommand::Run {
             target_dir: PathBuf::from("./install"),
-            include_abs_path: false,
-        })
-    );
-    assert_eq!(
-        parse_cli_args(["cpdir", "--abs-path", "install"]),
-        Ok(CliCommand::Run {
-            target_dir: PathBuf::from("install"),
-            include_abs_path: true,
         })
     );
 
@@ -146,13 +117,6 @@ fn cli_parses_install_and_uninstall_subcommands_with_escape_hatch() {
     assert_eq!(
         parse_cli_args(["cpdir", "install", "--export-reg", "--yes"]),
         Err(CliParseError::MissingFlagValue("--export-reg".to_owned()))
-    );
-    assert_eq!(
-        parse_cli_args(["cpdir", "install", "--abs-path"]),
-        Err(CliParseError::UnsupportedFlag {
-            flag: "--abs-path".to_owned(),
-            command: "install",
-        })
     );
     assert_eq!(
         parse_cli_args(["cpdir", "uninstall", "--export-reg", "a.reg"]),
@@ -183,7 +147,6 @@ fn compiled_binary_reports_help_version_and_non_tty_errors_without_touching_stdo
     assert_eq!(String::from_utf8_lossy(&help_out.stdout), "");
     let help_stderr = String::from_utf8_lossy(&help_out.stderr);
     assert!(help_stderr.contains("USAGE:"));
-    assert!(help_stderr.contains("--abs-path"));
     assert!(help_stderr.contains("--export-reg"));
 
     let ver_out = Command::new(bin).arg("-V").output().expect("run version");

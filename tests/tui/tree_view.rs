@@ -48,8 +48,7 @@ fn tui_tree_workflow_verifies_colors_folding_release_guard_and_final_xml() {
     assert!(!initial.contains("700.0k"));
     assert!(!initial.contains("Git:"));
     assert!(!initial.contains("[g] Git"));
-    assert!(initial.contains("Path: OFF"));
-    assert!(initial.contains("[p] Path"));
+    assert!(!initial.contains("Path:"));
     assert!(initial.contains("Read: 3"));
     assert!(initial.contains("Unread: 2"));
     assert!(initial.contains("Discarded: 2"));
@@ -104,7 +103,7 @@ fn tui_tree_workflow_verifies_colors_folding_release_guard_and_final_xml() {
 }
 
 #[test]
-fn tui_abs_path_toggle_updates_chrome_and_emits_escaped_root_path() {
+fn tui_xml_emits_escaped_root_path_without_path_toggle_chrome() {
     let mut tree = DirectoryTree::new("A&B");
     let main_id = tree
         .add_text_file(
@@ -115,25 +114,12 @@ fn tui_abs_path_toggle_updates_chrome_and_emits_escaped_root_path() {
         .expect("main.rs");
     let contents = HashMap::from([(main_id, "fn main() {}\n".to_owned())]);
 
-    let mut state = TuiAppState::new(tree, false);
-    let mut terminal = Terminal::new(TestBackend::new(100, 22)).expect("test terminal");
-
-    assert!(!state.include_abs_path());
-    assert!(draw_and_dump(&mut terminal, &mut state).contains("Path: OFF"));
-
-    press_key(&mut state, KeyCode::Char('p'));
-    assert!(state.include_abs_path());
-    assert!(draw_and_dump(&mut terminal, &mut state).contains("Path: ON"));
-
-    let abs = state
-        .include_abs_path()
-        .then_some(r"C:\Work\R&D <proj>\A&B");
     let xml = render_strict_xml_with_options(
-        state.tree(),
+        &tree,
         &contents,
         XmlRenderOptions {
             git_context: None,
-            abs_root_path: abs,
+            abs_root_path: Some(r"C:\Work\R&D <proj>\A&B"),
         },
     )
     .expect("xml");
@@ -142,14 +128,10 @@ fn tui_abs_path_toggle_updates_chrome_and_emits_escaped_root_path() {
         parsed.context_summary.expect("summary").root_path,
         Some(r"C:\Work\R&D <proj>\A&B".to_owned())
     );
-
-    press_key(&mut state, KeyCode::Char('p'));
-    assert!(!state.include_abs_path());
-    assert!(draw_and_dump(&mut terminal, &mut state).contains("Path: OFF"));
 }
 
 #[test]
-fn tui_header_live_tokens_track_summary_structure_abs_path_and_clipboard_payload() {
+fn tui_header_live_tokens_track_summary_structure_root_path_and_clipboard_payload() {
     let ws = WorkspaceBuilder::new();
     let state_ws = WorkspaceBuilder::new();
     ws.write_text(".gitignore", "logs/\n");
@@ -177,20 +159,12 @@ fn tui_header_live_tokens_track_summary_structure_abs_path_and_clipboard_payload
             .contains(&format!("Tokens: {}", format_token_count(initial_tokens)))
     );
 
-    // Unselect all files: header must match the exact XML summary+structure+envelope token count.
+    // Unselect all files: header must match the exact XML summary (with root_path) + envelope tokens.
     press_key(&mut state, KeyCode::Char('a'));
     session.refresh_xml_overhead(&mut state);
     assert_eq!(state.metrics().counts.read_files, 0);
     let empty_live = state.total_effective_tokens();
-    let empty_xml = render_strict_xml(state.tree(), session.contents(), None).expect("empty xml");
-    assert_eq!(empty_live, counter.count(&empty_xml));
-
-    // Toggle `[p]` ON and verify exact live token match for empty selection with `root_path`.
-    press_key(&mut state, KeyCode::Char('p'));
-    session.refresh_xml_overhead(&mut state);
-    let empty_abs_live = state.total_effective_tokens();
-    assert!(empty_abs_live > empty_live);
-    let empty_abs_xml = render_strict_xml_with_options(
+    let empty_xml = render_strict_xml_with_options(
         state.tree(),
         session.contents(),
         XmlRenderOptions {
@@ -198,8 +172,8 @@ fn tui_header_live_tokens_track_summary_structure_abs_path_and_clipboard_payload
             abs_root_path: Some(session.display_abs_path()),
         },
     )
-    .expect("empty abs xml");
-    assert_eq!(empty_abs_live, counter.count(&empty_abs_xml));
+    .expect("empty xml");
+    assert_eq!(empty_live, counter.count(&empty_xml));
 
     // Restore files and copy to clipboard.
     press_key(&mut state, KeyCode::Char('a'));
@@ -263,9 +237,7 @@ fn tui_responsive_layout_pins_badges_on_narrow_terminals_and_scrolls() {
     let screen = draw_and_dump(&mut terminal, &mut state);
     assert!(screen.contains("! Secrets: 1"));
     assert!(screen.contains("Git: ON"));
-    assert!(screen.contains("Path: OFF"));
     assert!(screen.contains("[g] Git"));
-    assert!(screen.contains("[p] Path"));
     assert!(screen.contains("[Esc] Quit"));
     assert!(screen.contains("… (420) [.gitignore] [!]"));
     assert!(screen.contains("├─") || screen.contains("└─"));
@@ -283,5 +255,4 @@ fn tui_responsive_layout_pins_badges_on_narrow_terminals_and_scrolls() {
     assert!(compact_screen.contains("Tok:"));
     assert!(compact_screen.contains("!Sec:1"));
     assert!(compact_screen.contains("G:ON"));
-    assert!(compact_screen.contains("P:OFF"));
 }
