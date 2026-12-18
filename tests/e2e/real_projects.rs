@@ -66,7 +66,7 @@ fn self_host_scan_of_cpdir_repo_succeeds_with_clean_src_and_git_context() {
 
     let clip = RecordingClipboard::default();
     let outcome = session
-        .export_clipboard(state, &clip)
+        .export_clipboard(&state, &clip)
         .expect("self-host xml export succeeds");
     assert!(matches!(outcome, RunOutcome::Copied { files, .. } if files > 10));
 

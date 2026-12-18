@@ -218,7 +218,7 @@ fn tui_header_live_tokens_track_summary_structure_abs_path_and_clipboard_payload
 
     state.request_copy();
     let clip = RecordingClipboard::default();
-    let outcome = session.export_clipboard(state, &clip).expect("export");
+    let outcome = session.export_clipboard(&state, &clip).expect("export");
     let copied_xml = &clip.copied.borrow()[0];
     let actual_xml_tokens = counter.count(copied_xml);
 

@@ -10,7 +10,8 @@ use crate::config::limits::{
 };
 use crate::domain::{DirectoryTree, GitContextSnapshot, NodeId, NodeKind};
 use crate::output::{
-    render_git_context_xml, render_selected_file_xml, render_xml_structure_envelope,
+    file_xml_wrapper_fragments, render_git_context_xml, render_selected_file_xml,
+    render_xml_structure_envelope,
 };
 use crate::security::{SecretScanner, populate_secret_hits};
 use crate::state::SavedWorkspaceState;
@@ -127,19 +128,8 @@ fn count_empty_tag_tokens(counter: TokenCounter, rel_path: &str) -> usize {
 }
 
 fn count_wrapper_only_tokens(counter: TokenCounter, rel_path: &str) -> usize {
-    let mut buf = String::with_capacity(rel_path.len() + 48);
-    buf.push('\n');
-    render_selected_file_xml(rel_path, " ", &mut buf);
-    if buf.ends_with('\n') {
-        buf.pop();
-    }
-    if let Some((open, close_rest)) = buf.split_once(" ]]>") {
-        let open_with_space = format!("{open} ");
-        let close = format!("]]>{close_rest}");
-        counter.count(&open_with_space) + counter.count(&close)
-    } else {
-        counter.count(&buf)
-    }
+    let (open, close) = file_xml_wrapper_fragments(rel_path);
+    counter.count(&open) + counter.count(&close)
 }
 
 fn signed_diff(lhs: usize, rhs: usize) -> isize {

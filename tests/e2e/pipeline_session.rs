@@ -67,7 +67,7 @@ fn workspace_session_open_reingest_export_and_memory_roundtrip() {
 
     let clipboard = RecordingClipboard::default();
     let outcome = session
-        .export_clipboard(state, &clipboard)
+        .export_clipboard(&state, &clipboard)
         .expect("export succeeds");
     assert!(matches!(outcome, RunOutcome::Copied { files: 4, .. }));
 
@@ -111,7 +111,7 @@ fn workspace_session_open_reingest_export_and_memory_roundtrip() {
     state2.request_copy();
     let clip2 = RecordingClipboard::default();
     session2
-        .export_clipboard(state2, &clip2)
+        .export_clipboard(&state2, &clip2)
         .expect("export with abs path");
     let parsed2 = parse_strict_xml(&clip2.copied.borrow()[0]).expect("valid xml 2");
     let expected_abs = session2.display_abs_path();
@@ -156,7 +156,7 @@ fn workspace_session_empty_selection_overhead_matches_clipboard_xml_exactly() {
     state.confirm_copy_anyway();
     let clip = RecordingClipboard::default();
     let outcome = session
-        .export_clipboard(state, &clip)
+        .export_clipboard(&state, &clip)
         .expect("export empty");
     let xml = &clip.copied.borrow()[0];
     let exact = TokenCounter::o200k().expect("o200k").count(xml);
@@ -194,7 +194,7 @@ fn workspace_session_cancel_and_hydration_failure_leave_clipboard_untouched() {
     let clipboard = RecordingClipboard::default();
     assert_eq!(
         session
-            .export_clipboard(state, &clipboard)
+            .export_clipboard(&state, &clipboard)
             .expect("cancel ok"),
         RunOutcome::Cancelled
     );
@@ -217,7 +217,7 @@ fn workspace_session_cancel_and_hydration_failure_leave_clipboard_untouched() {
     state2.request_copy();
 
     let err = session2
-        .export_clipboard(state2, &clipboard)
+        .export_clipboard(&state2, &clipboard)
         .expect_err("missing released file must fail hydration");
     assert_eq!(
         err,
@@ -273,7 +273,7 @@ fn workspace_session_surfaces_non_directory_deleted_reingest_and_clipboard_error
         ..RecordingClipboard::default()
     };
     let clip_err = session
-        .export_clipboard(state, &failing_clip)
+        .export_clipboard(&state, &failing_clip)
         .expect_err("clipboard error surfaces");
     assert_eq!(
         clip_err,

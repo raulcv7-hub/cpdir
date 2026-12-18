@@ -4,6 +4,7 @@ pub mod content_store;
 mod dir_entries;
 pub mod file_reader;
 pub mod ignore_rules;
+mod pruning;
 pub mod rescan;
 mod traversal;
 pub mod walker;

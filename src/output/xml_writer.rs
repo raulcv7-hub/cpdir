@@ -110,6 +110,17 @@ pub fn render_selected_file_xml(rel_path: &str, content: &str, out: &mut String)
     }
 }
 
+/// Returns `(open_prefix, close_suffix)` wrapper fragments for a non-empty `<file>` entry so
+/// overhead calculators can tokenize tags without re-scanning multi-megabyte file bodies.
+#[must_use]
+pub fn file_xml_wrapper_fragments(rel_path: &str) -> (String, String) {
+    let mut open = String::with_capacity(rel_path.len() + 32);
+    open.push_str("\n    <file path=\"");
+    push_escaped_xml_attr(&mut open, rel_path);
+    open.push_str("\"><![CDATA[ ");
+    (open, "]]></file>".to_owned())
+}
+
 fn estimate_output_bytes(tree: &DirectoryTree) -> usize {
     let payload_sum: usize = tree
         .nodes()

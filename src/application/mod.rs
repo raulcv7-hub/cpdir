@@ -3,8 +3,10 @@
 pub mod analyze;
 pub mod error;
 mod event_loop;
+mod export;
 mod ingest;
 mod loader;
+mod reingest;
 mod terminal;
 pub mod workspace;
 
@@ -64,5 +66,5 @@ pub fn run_interactive(
         &mut loaded.state,
         loaded.bg_git,
     )?;
-    loaded.session.export_clipboard(loaded.state, clipboard)
+    loaded.session.export_clipboard(&loaded.state, clipboard)
 }

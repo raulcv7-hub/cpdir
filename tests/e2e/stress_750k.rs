@@ -96,7 +96,7 @@ fn stress_750k_tokens_full_pipeline_tui_reingest_and_strict_xml() {
     state.request_copy();
     let clip = RecordingClipboard::default();
     let outcome = session
-        .export_clipboard(state, &clip)
+        .export_clipboard(&state, &clip)
         .expect("export 750k xml");
     assert!(matches!(
         outcome,
@@ -180,7 +180,7 @@ fn resilience_handles_corrupt_memory_deleted_hydration_and_path_variants() {
 
     let clip = RecordingClipboard::default();
     let err = session
-        .export_clipboard(state, &clip)
+        .export_clipboard(&state, &clip)
         .expect_err("deleted large file must fail hydration cleanly");
     assert_eq!(
         err,
