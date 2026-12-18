@@ -4,6 +4,7 @@ use std::cmp::Ordering;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::scanner::file_reader::is_metadata_cloud_placeholder;
 use crate::scanner::walker::ScanError;
 
 pub(super) struct SortedEntry {
@@ -11,6 +12,8 @@ pub(super) struct SortedEntry {
     lower_name: String,
     pub(super) abs_path: PathBuf,
     pub(super) is_dir: bool,
+    pub(super) byte_len: u64,
+    pub(super) is_cloud_placeholder: bool,
 }
 
 pub(crate) fn resolve_rel_path(root: &Path, rel_path: &str) -> PathBuf {
@@ -42,11 +45,22 @@ pub(super) fn read_sorted_entries(dir: &Path) -> Result<Vec<SortedEntry>, ScanEr
         if name.is_empty() {
             continue;
         }
+        // On Windows DirEntry::metadata reuses FindNextFileW data without extra NTFS queries.
+        let (byte_len, is_cloud_placeholder) = if ft.is_file() {
+            match item.metadata() {
+                Ok(meta) => (meta.len(), is_metadata_cloud_placeholder(&meta)),
+                Err(_) => (0, false),
+            }
+        } else {
+            (0, false)
+        };
         entries.push(SortedEntry {
             lower_name: name.to_ascii_lowercase(),
             name,
             abs_path: item.path(),
             is_dir: ft.is_dir(),
+            byte_len,
+            is_cloud_placeholder,
         });
     }
 

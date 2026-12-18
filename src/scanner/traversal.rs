@@ -230,7 +230,9 @@ impl WalkCtx<'_> {
         let dir_decision = self.ignore_stack.evaluate(&entry.abs_path, true);
         if matches!(
             dir_decision,
-            IgnoreDecision::ExcludedByGitIgnore | IgnoreDecision::ExcludedByDotIgnore
+            IgnoreDecision::ExcludedByGitIgnore
+                | IgnoreDecision::ExcludedByDotIgnore
+                | IgnoreDecision::ExcludedByRepomixIgnore
         ) && !self.ignore_stack.has_dot_ignore_whitelist()
             && self.policy.ignored_dir_prune_threshold.is_some_and(|cap| {
                 should_prune_large_ignored_dir(&entry.abs_path, cap, self.cancel)
@@ -258,7 +260,7 @@ impl WalkCtx<'_> {
         entry: SortedEntry,
         child_rel: String,
     ) -> Result<(), ScanError> {
-        if let Some(reason) = precheck_file_discard(&entry.abs_path, self.config.max_file_bytes) {
+        if let Some(reason) = precheck_file_discard(&entry, self.config.max_file_bytes) {
             self.tree
                 .add_discarded_file(parent_id, &entry.name, reason)?;
             self.discarded_files += 1;
@@ -277,7 +279,7 @@ impl WalkCtx<'_> {
             parent_id,
             &entry.name,
             TextFileData {
-                byte_len: 0,
+                byte_len: entry.byte_len,
                 tokens: 0,
                 secret_hits: 0,
                 state,

@@ -1,26 +1,27 @@
 //! File discard pre-checks and large-ignored-directory threshold probing.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::config::rules::is_known_binary_extension;
 use crate::domain::FileDiscardReason;
-use crate::scanner::file_reader::is_cloud_placeholder;
+use crate::scanner::dir_entries::SortedEntry;
 
-pub(super) fn precheck_file_discard(path: &Path, max_file_bytes: u64) -> Option<FileDiscardReason> {
-    if is_known_binary_extension(path) {
+pub(super) fn precheck_file_discard(
+    entry: &SortedEntry,
+    max_file_bytes: u64,
+) -> Option<FileDiscardReason> {
+    if is_known_binary_extension(&entry.abs_path) {
         return Some(FileDiscardReason::Binary);
     }
-    if is_cloud_placeholder(path) {
+    if entry.is_cloud_placeholder {
         return Some(FileDiscardReason::Unreadable);
     }
-    if let Ok(meta) = fs::symlink_metadata(path)
-        && meta.is_file()
-        && meta.len() > max_file_bytes
-    {
+    if entry.byte_len > max_file_bytes {
         return Some(FileDiscardReason::ExceedsHardCap {
-            byte_len: meta.len(),
+            byte_len: entry.byte_len,
         });
     }
     None
@@ -31,7 +32,7 @@ pub(super) fn should_prune_large_ignored_dir(
     threshold: usize,
     cancel: Option<&AtomicBool>,
 ) -> bool {
-    if abs_dir.join(".ignore").is_file() {
+    if abs_dir.join(".ignore").is_file() || abs_dir.join(".repomixignore").is_file() {
         return false;
     }
     let mut count = 0usize;
@@ -54,12 +55,7 @@ pub(super) fn should_prune_large_ignored_dir(
             if ft.is_symlink() {
                 continue;
             }
-            if ft.is_file()
-                && item
-                    .file_name()
-                    .to_str()
-                    .is_some_and(|name| name.eq_ignore_ascii_case(".ignore"))
-            {
+            if ft.is_file() && is_rescue_ignore_file(&item.file_name()) {
                 return false;
             }
             count += 1;
@@ -72,4 +68,10 @@ pub(super) fn should_prune_large_ignored_dir(
         }
     }
     false
+}
+
+fn is_rescue_ignore_file(name: &OsStr) -> bool {
+    name.to_str().is_some_and(|s| {
+        s.eq_ignore_ascii_case(".ignore") || s.eq_ignore_ascii_case(".repomixignore")
+    })
 }

@@ -22,7 +22,7 @@ const PARALLEL_READ_MIN_FILES: usize = 8;
 pub struct ScanConfig {
     /// Hard file size cap in bytes passed to [`crate::scanner::read_bounded_utf8`].
     pub max_file_bytes: u64,
-    /// Whether `.ignore` and `.gitignore` patterns match case-insensitively.
+    /// Whether `.ignore`, `.repomixignore`, and `.gitignore` patterns match case-insensitively.
     pub case_insensitive_ignores: bool,
     /// Whether directories matched by ignore rules start expanded in the TUI.
     pub expand_ignored_dirs: bool,
@@ -109,11 +109,15 @@ pub(crate) fn discover_workspace_entries(
         return Err(ScanError::NotADirectory(root.to_path_buf()));
     }
 
+    let abs_root = std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf());
     discover_tree(
         WalkRequest {
-            root_abs: root,
-            root_name: &resolve_root_name(root),
-            ignore_stack: IgnoreRuleStack::with_case_sensitivity(config.case_insensitive_ignores),
+            root_abs: &abs_root,
+            root_name: &resolve_root_name(&abs_root),
+            ignore_stack: IgnoreRuleStack::for_workspace_root(
+                &abs_root,
+                config.case_insensitive_ignores,
+            ),
             config,
             policy: WalkPolicy {
                 max_entries: None,

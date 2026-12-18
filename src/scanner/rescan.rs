@@ -32,7 +32,8 @@ pub fn rescan_pruned_dir(
     config: &ScanConfig,
     max_entries: usize,
 ) -> Result<RescanOutcome, ScanError> {
-    let target_abs = resolve_rel_path(root, pruned_rel_path);
+    let abs_root = std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf());
+    let target_abs = resolve_rel_path(&abs_root, pruned_rel_path);
     if !target_abs.is_dir() {
         return Err(ScanError::NotADirectory(target_abs));
     }
@@ -47,7 +48,7 @@ pub fn rescan_pruned_dir(
         WalkRequest {
             root_abs: &target_abs,
             root_name: dir_name,
-            ignore_stack: build_ancestor_ignore_stack(root, pruned_rel_path, config),
+            ignore_stack: build_ancestor_ignore_stack(&abs_root, pruned_rel_path, config),
             config,
             policy: WalkPolicy {
                 max_entries: Some(max_entries),
@@ -72,12 +73,12 @@ pub fn rescan_pruned_dir(
 }
 
 fn build_ancestor_ignore_stack(
-    root: &Path,
+    abs_root: &Path,
     pruned_rel_path: &str,
     config: &ScanConfig,
 ) -> IgnoreRuleStack {
-    let mut stack = IgnoreRuleStack::with_case_sensitivity(config.case_insensitive_ignores);
-    let mut curr = root.to_path_buf();
+    let mut stack = IgnoreRuleStack::for_workspace_root(abs_root, config.case_insensitive_ignores);
+    let mut curr = abs_root.to_path_buf();
     stack.push_dir(&curr);
 
     let parent_rel = pruned_rel_path.rsplit_once('/').map_or("", |(p, _)| p);

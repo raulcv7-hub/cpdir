@@ -132,6 +132,7 @@ const fn unselected_reason_label(reason: UnselectedReason) -> &'static str {
     match reason {
         UnselectedReason::UserExcluded => "off",
         UnselectedReason::DotIgnore => ".ignore",
+        UnselectedReason::RepomixIgnore => ".repomixignore",
         UnselectedReason::GitIgnore => ".gitignore",
         UnselectedReason::ExceedsTokenThreshold => ">50k",
         UnselectedReason::PrunedDir => "pruned",

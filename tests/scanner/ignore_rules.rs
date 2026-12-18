@@ -1,4 +1,4 @@
-//! Multi-level `.ignore` > `.gitignore` precedence, source-context pruning, and large-ignore caps.
+//! Multi-level `.ignore` / `.repomixignore` > `.gitignore` precedence, source-context pruning, and large-ignore caps.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -154,6 +154,102 @@ fn golden_multilevel_ignore_precedence_pruning_and_xml_emission() {
         path: "logs/sub/rescue.log".to_owned(),
         content: "rescued by nested logs/.ignore!\n".to_owned(),
     }));
+}
+
+#[test]
+fn repomixignore_matches_dotignore_priority_and_inherits_repo_ancestors() {
+    let ws = WorkspaceBuilder::new();
+    ws.create_dir(".git");
+    ws.write_text(".gitignore", "*.log\noutputs/\n");
+    ws.write_text(".repomixignore", ".work/\n!outputs/keep.log\n");
+    ws.write_text(".ignore", "same_level.txt\n!only_dotignore.log\n");
+    ws.write_text("packages/api/.repomixignore", "generated/\n");
+    ws.write_text("packages/api/.gitignore", "!generated/leak.rs\n");
+
+    ws.write_text("packages/api/src/lib.rs", "pub fn ok() {}\n");
+    ws.write_text("packages/api/trace.log", "ignored by ancestor .gitignore\n");
+    ws.write_text(
+        "packages/api/generated/leak.rs",
+        "excluded by .repomixignore\n",
+    );
+    ws.write_text(
+        "packages/api/only_dotignore.log",
+        "rescued by ancestor .ignore\n",
+    );
+
+    ws.write_text(".work/scratch.md", "excluded by .repomixignore\n");
+    ws.write_text("outputs/keep.log", "rescued by .repomixignore\n");
+    ws.write_text("outputs/drop.log", "excluded by .gitignore\n");
+    ws.write_text("same_level.txt", "excluded by .ignore\n");
+
+    let root_scan = scan_directory(ws.root(), &ScanConfig::default()).expect("root scan");
+    let root_metrics = root_scan.tree.compute_metrics();
+    let root_unread: BTreeMap<String, UnselectedReason> = root_scan
+        .tree
+        .inspector_entries(&root_metrics, InspectorTab::Unread)
+        .into_iter()
+        .filter_map(|item| match item.kind {
+            InspectorEntryKind::UnreadFile { reason, .. } => Some((item.rel_path, reason)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        root_unread.get(".work/scratch.md"),
+        Some(&UnselectedReason::RepomixIgnore)
+    );
+    assert_eq!(
+        root_unread.get("outputs/drop.log"),
+        Some(&UnselectedReason::GitIgnore)
+    );
+    assert_eq!(root_unread.get("outputs/keep.log"), None);
+
+    let root_xml = render_strict_xml(&root_scan.tree, &root_scan.contents, None).expect("xml");
+    assert!(root_xml.contains(".work/scratch.md [unselected: .repomixignore]"));
+    let root_parsed = parse_strict_xml(&root_xml).expect("valid xml");
+    let root_paths: Vec<String> = root_parsed.files.into_iter().map(|f| f.path).collect();
+    assert!(root_paths.contains(&"outputs/keep.log".to_owned()));
+    assert!(!root_paths.contains(&".work/scratch.md".to_owned()));
+
+    // Opening a nested monorepo folder inherits root `.gitignore`, `.repomixignore`, and `.ignore`.
+    let api_dir = ws.root().join("packages/api");
+    let sub_scan = scan_directory(&api_dir, &ScanConfig::default()).expect("sub scan");
+    let sub_metrics = sub_scan.tree.compute_metrics();
+    let sub_unread: BTreeMap<String, UnselectedReason> = sub_scan
+        .tree
+        .inspector_entries(&sub_metrics, InspectorTab::Unread)
+        .into_iter()
+        .filter_map(|item| match item.kind {
+            InspectorEntryKind::UnreadFile { reason, .. } => Some((item.rel_path, reason)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sub_unread,
+        BTreeMap::from([
+            (
+                "generated/leak.rs".to_owned(),
+                UnselectedReason::RepomixIgnore
+            ),
+            ("trace.log".to_owned(), UnselectedReason::GitIgnore),
+        ])
+    );
+
+    let sub_xml = render_strict_xml(&sub_scan.tree, &sub_scan.contents, None).expect("sub xml");
+    let sub_parsed = parse_strict_xml(&sub_xml).expect("valid sub xml");
+    let sub_paths: Vec<String> = sub_parsed.files.into_iter().map(|f| f.path).collect();
+    assert!(sub_paths.contains(&"src/lib.rs".to_owned()));
+    assert!(sub_paths.contains(&"only_dotignore.log".to_owned()));
+    assert!(!sub_paths.contains(&"trace.log".to_owned()));
+    assert!(!sub_paths.contains(&"generated/leak.rs".to_owned()));
+
+    // Non-git parent directory ignore rules must NOT leak into an unrelated standalone folder.
+    let outer_ws = WorkspaceBuilder::new();
+    outer_ws.write_text(".gitignore", "*.rs\n");
+    outer_ws.write_text("standalone/main.rs", "fn main() {}\n");
+    let standalone_scan =
+        scan_directory(&outer_ws.root().join("standalone"), &ScanConfig::default())
+            .expect("standalone scan");
+    assert_eq!(standalone_scan.tree.compute_metrics().counts.read_files, 1);
 }
 
 #[test]

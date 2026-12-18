@@ -36,6 +36,7 @@ pub(super) const fn unselected_tag(reason: UnselectedReason) -> &'static str {
     match reason {
         UnselectedReason::UserExcluded => "off",
         UnselectedReason::DotIgnore => ".ignore",
+        UnselectedReason::RepomixIgnore => ".repomixignore",
         UnselectedReason::GitIgnore => ".gitignore",
         UnselectedReason::ExceedsTokenThreshold => ">50k",
         UnselectedReason::PrunedDir => "pruned",
@@ -44,7 +45,9 @@ pub(super) const fn unselected_tag(reason: UnselectedReason) -> &'static str {
 
 pub(super) const fn unselected_badge_style(reason: UnselectedReason) -> Style {
     match reason {
-        UnselectedReason::DotIgnore => Style::new().fg(Color::Rgb(245, 210, 75)),
+        UnselectedReason::DotIgnore | UnselectedReason::RepomixIgnore => {
+            Style::new().fg(Color::Rgb(245, 210, 75))
+        }
         UnselectedReason::GitIgnore => Style::new().fg(Color::Rgb(185, 165, 90)),
         UnselectedReason::ExceedsTokenThreshold => Style::new().fg(Color::Rgb(255, 95, 95)),
         UnselectedReason::UserExcluded | UnselectedReason::PrunedDir => {

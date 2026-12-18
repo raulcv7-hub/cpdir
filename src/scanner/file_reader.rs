@@ -1,6 +1,6 @@
 //! Bounded `UTF-8` reader with `8 KiB` binary probing, cloud-placeholder guard, and `BOM` handling.
 
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::Read;
 #[cfg(windows)]
 use std::os::windows::fs::MetadataExt;
@@ -94,15 +94,25 @@ pub fn read_bounded_utf8(path: &Path, max_bytes: u64) -> ReadFileOutcome {
     finalize_utf8(buf)
 }
 
+/// Checks whether `meta` represents an unhydrated cloud placeholder file.
 #[cfg(windows)]
-pub(crate) fn is_cloud_placeholder(path: &Path) -> bool {
-    // Inspect NTFS reparse/offline attributes via metadata before File::open triggers hydration.
-    std::fs::symlink_metadata(path)
-        .is_ok_and(|meta| is_cloud_placeholder_attributes(meta.file_attributes()))
+pub(crate) fn is_metadata_cloud_placeholder(meta: &fs::Metadata) -> bool {
+    is_cloud_placeholder_attributes(meta.file_attributes())
 }
 
 #[cfg(not(windows))]
-pub(crate) const fn is_cloud_placeholder(_path: &Path) -> bool {
+pub(crate) const fn is_metadata_cloud_placeholder(_meta: &fs::Metadata) -> bool {
+    false
+}
+
+#[cfg(windows)]
+fn is_cloud_placeholder(path: &Path) -> bool {
+    // Inspect NTFS reparse/offline attributes via metadata before File::open triggers hydration.
+    fs::symlink_metadata(path).is_ok_and(|meta| is_metadata_cloud_placeholder(&meta))
+}
+
+#[cfg(not(windows))]
+const fn is_cloud_placeholder(_path: &Path) -> bool {
     false
 }
 

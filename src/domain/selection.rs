@@ -5,7 +5,9 @@
 pub enum NaturalExclusion {
     /// Excluded by a `.ignore` rule at root or ancestor directory level.
     DotIgnore,
-    /// Excluded by a `.gitignore` rule when not overridden by `.ignore`.
+    /// Excluded by a `.repomixignore` rule at root or ancestor directory level.
+    RepomixIgnore,
+    /// Excluded by a `.gitignore` rule when not overridden by `.ignore` or `.repomixignore`.
     GitIgnore,
     /// Auto-deselected because token count exceeded the configured threshold.
     ExceedsTokenThreshold,
@@ -29,6 +31,8 @@ pub enum UnselectedReason {
     UserExcluded,
     /// Omitted by `.ignore`.
     DotIgnore,
+    /// Omitted by `.repomixignore`.
+    RepomixIgnore,
     /// Omitted by `.gitignore`.
     GitIgnore,
     /// Omitted due to exceeding the default token ceiling.
@@ -127,6 +131,9 @@ impl TextFileState {
             NaturalSelection::Excluded(NaturalExclusion::DotIgnore) => {
                 Some(UnselectedReason::DotIgnore)
             }
+            NaturalSelection::Excluded(NaturalExclusion::RepomixIgnore) => {
+                Some(UnselectedReason::RepomixIgnore)
+            }
             NaturalSelection::Excluded(NaturalExclusion::GitIgnore) => {
                 Some(UnselectedReason::GitIgnore)
             }
@@ -161,7 +168,7 @@ impl TextFileState {
 
     /// Upgrades an otherwise included baseline to [`NaturalExclusion::ExceedsTokenThreshold`].
     ///
-    /// Preserves prior `.ignore` / `.gitignore` exclusion reasons and any explicit user overrides.
+    /// Preserves prior ignore exclusion reasons and any explicit user overrides.
     pub fn mark_exceeds_token_threshold(&mut self) {
         if matches!(self.natural, NaturalSelection::Included) {
             self.natural = NaturalSelection::Excluded(NaturalExclusion::ExceedsTokenThreshold);
