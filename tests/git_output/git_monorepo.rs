@@ -106,6 +106,7 @@ fn monorepo_subdirectory_scopes_status_numstat_commits_hotspots_and_detached_hea
     let detached = extract_git_context(&api_dir, &GitContextConfig::default())
         .expect("detached head still extracts context");
     assert!(detached.branch.contains("HEAD"));
+    assert!(detached.head_sha.is_some());
 }
 
 #[test]
@@ -134,7 +135,7 @@ fn enforces_configured_caps_for_commits_tags_hotspots_numstat_and_working_tree()
     }
 
     let cfg = GitContextConfig {
-        max_commits: 2,
+        max_commits: Some(2),
         max_tags: 1,
         max_hotspots: 2,
         max_working_tree_lines: 2,

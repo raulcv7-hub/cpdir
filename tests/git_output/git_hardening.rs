@@ -1,11 +1,13 @@
-//! Adversarial `.git/config` hook neutralization tests verified with positive controls.
+//! Adversarial `.git/config` hook neutralization and missing-git-binary tests.
 
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use cpdir::git::{GitContextConfig, extract_git_context};
+use cpdir::git::{
+    GitAvailability, GitContextConfig, extract_git_context, extract_git_context_status_with_bin,
+};
 
 use crate::common::git_repo::GitRepoHarness;
 use crate::common::workspace::WorkspaceBuilder;
@@ -57,6 +59,18 @@ fn neutralizes_malicious_git_config_hooks_verified_by_positive_control() {
     assert!(
         pwned_gpg.exists(),
         "positive control: unhardened git log must trigger gpg.program"
+    );
+}
+
+#[test]
+fn missing_git_binary_reports_not_installed_cleanly() {
+    let ws = WorkspaceBuilder::new();
+    ws.write_text("main.rs", "fn main() {}\n");
+    let missing_bin = Path::new("cpdir_nonexistent_git_executable_xyz");
+
+    assert_eq!(
+        extract_git_context_status_with_bin(ws.root(), missing_bin, &GitContextConfig::default()),
+        GitAvailability::NotInstalled
     );
 }
 

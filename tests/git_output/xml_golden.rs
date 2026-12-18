@@ -5,9 +5,9 @@ use std::path::Path;
 
 use cpdir::config::limits::HARD_READ_BYTE_CAP;
 use cpdir::domain::{
-    DirectoryTree, FileDiscardReason, GitCommitEntry, GitContextSnapshot, GitDiffNumstatEntry,
-    GitDiffStat, GitHotspotEntry, GitTagEntry, NaturalExclusion, NaturalSelection, NodeId,
-    PrunedDirReason, TextFileData, TextFileState,
+    DirectoryTree, FileDiscardReason, GitBranchEntry, GitCommitEntry, GitContextSnapshot,
+    GitDiffNumstatEntry, GitDiffStat, GitHotspotEntry, GitTagEntry, NaturalExclusion,
+    NaturalSelection, NodeId, PrunedDirReason, TextFileData, TextFileState,
 };
 use cpdir::output::render_strict_xml;
 use cpdir::scanner::{ReadFileOutcome, read_bounded_utf8};
@@ -345,6 +345,14 @@ fn golden_git_context_escapes_hostile_xml_and_handles_empty_sections() {
 
     let git = GitContextSnapshot {
         branch: "feat/a&b<c>".to_owned(),
+        head_sha: Some("a1b2c3d".to_owned()),
+        branches: vec![GitBranchEntry {
+            name: "feat/a&b<c>".to_owned(),
+            short_sha: "a1b2c3d".to_owned(),
+            is_current: true,
+            upstream: Some("origin/a&b".to_owned()),
+            track: Some(">".to_owned()),
+        }],
         working_tree_lines: vec!["M src/a&b.rs".to_owned()],
         working_diff_numstat: vec![
             GitDiffNumstatEntry {
@@ -364,6 +372,7 @@ fn golden_git_context_escapes_hostile_xml_and_handles_empty_sections() {
             subject: "fix: escape <tag> & ]]>".to_owned(),
             body: Some("line1 <x>\r\nline2 & \"y\"".to_owned()),
         }],
+        history_truncated: false,
         recent_tags: vec![GitTagEntry {
             name: "v0.4.0<beta>".to_owned(),
             summary: Some("release & notes".to_owned()),
@@ -391,7 +400,8 @@ fn golden_git_context_escapes_hostile_xml_and_handles_empty_sections() {
     assert_eq!(parsed.directory_structure.as_deref(), Some(""));
     assert!(parsed.has_git_context);
     assert_eq!(parsed.files, vec![]);
-    assert!(xml.contains("<branch>feat/a&amp;b&lt;c&gt;</branch>"));
+    assert!(xml.contains("<branch>feat/a&amp;b&lt;c&gt; @ a1b2c3d</branch>"));
+    assert!(xml.contains("      * feat/a&amp;b&lt;c&gt; (a1b2c3d) -> origin/a&amp;b &gt;"));
     assert!(xml.contains("<working_diff_numstat count=\"2\">"));
     assert!(xml.contains("      +12 -4 src/a&amp;b&lt;1&gt;.rs"));
     assert!(xml.contains("      binary assets/logo&amp;icon.png"));
@@ -403,14 +413,18 @@ fn golden_git_context_escapes_hostile_xml_and_handles_empty_sections() {
 
     let clean_git = GitContextSnapshot {
         branch: "main".to_owned(),
+        head_sha: None,
+        branches: vec![],
         working_tree_lines: vec![],
         working_diff_numstat: vec![],
         recent_commits: vec![],
+        history_truncated: false,
         recent_tags: vec![],
         hotspots: vec![],
     };
     let clean_xml = render_strict_xml(&tree, &contents, Some(&clean_git)).expect("clean git");
     assert!(clean_xml.contains("<working_tree/>"));
+    assert!(!clean_xml.contains("<branches"));
     assert!(!clean_xml.contains("<working_diff_numstat"));
     assert!(!clean_xml.contains("<recent_tags"));
     assert!(!clean_xml.contains("<hotspots>"));

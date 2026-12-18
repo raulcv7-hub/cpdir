@@ -1,5 +1,32 @@
 //! Pure Git metadata snapshot models shared across Git extraction and XML rendering.
 
+/// Selected commit-history depth mode for `<git_context>` emission.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum GitHistoryMode {
+    /// Include the full extracted commit history alongside branch, status, tags, and hotspots.
+    #[default]
+    Full,
+    /// Include only the 50 most recent commits alongside branch, status, tags, and hotspots.
+    Recent50,
+    /// Omit `<git_context>` completely from XML output.
+    Off,
+}
+
+/// Concise local branch summary rendered inside `<branches>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitBranchEntry {
+    /// Short local branch name (e.g. `main`).
+    pub name: String,
+    /// Abbreviated commit hash pointed to by this branch.
+    pub short_sha: String,
+    /// Whether this branch is currently checked out (`HEAD`).
+    pub is_current: bool,
+    /// Configured upstream tracking branch, if any.
+    pub upstream: Option<String>,
+    /// Compact ahead/behind indicator (e.g. `>`, `<`, `<>`).
+    pub track: Option<String>,
+}
+
 /// Single commit summary rendered inside `<git_context>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GitCommitEntry {
@@ -57,12 +84,18 @@ pub struct GitDiffNumstatEntry {
 pub struct GitContextSnapshot {
     /// Active branch summary (including ahead/behind status when available).
     pub branch: String,
+    /// Abbreviated SHA of `HEAD` when the repository has at least one commit.
+    pub head_sha: Option<String>,
+    /// Recent local branches indicating active checkout position.
+    pub branches: Vec<GitBranchEntry>,
     /// Short `git status` lines for the current working tree.
     pub working_tree_lines: Vec<String>,
     /// Bounded `git diff --numstat` entries for tracked working-tree/staged changes.
     pub working_diff_numstat: Vec<GitDiffNumstatEntry>,
-    /// Recent commits ordered newest-first.
+    /// Commits ordered newest-first.
     pub recent_commits: Vec<GitCommitEntry>,
+    /// Whether full history fell back to a bounded slice due to repository size/timeout.
+    pub history_truncated: bool,
     /// Recent repository tags ordered newest-first.
     pub recent_tags: Vec<GitTagEntry>,
     /// Most frequently modified files in recent history.

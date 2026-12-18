@@ -2,14 +2,21 @@
 
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
-use crate::domain::{GitCommitEntry, GitDiffNumstatEntry, GitHotspotEntry, GitTagEntry};
+use crate::config::limits::{GIT_COMMAND_TIMEOUT_MS, GIT_FULL_HISTORY_TIMEOUT_MS};
+use crate::domain::{
+    GitBranchEntry, GitCommitEntry, GitDiffNumstatEntry, GitHotspotEntry, GitTagEntry,
+};
 use crate::git::context::GitContextConfig;
-use crate::git::history_parser::{parse_hotspots, parse_recent_commits, parse_recent_tags};
-use crate::git::runner::run_git_hardened;
+use crate::git::history_parser::{
+    parse_branches, parse_hotspots, parse_recent_commits, parse_recent_tags,
+};
+use crate::git::runner::{GitRunError, run_git_hardened, run_git_hardened_with_timeout};
 use crate::git::status_parser::{parse_branch_and_status, parse_diff_numstat};
 
 pub(super) fn query_branch_and_status(
+    git_bin: &Path,
     repo_dir: &Path,
     config: &GitContextConfig,
     prefix: &str,
@@ -19,13 +26,55 @@ pub(super) fn query_branch_and_status(
     if !prefix.is_empty() {
         args.extend(["--", "."]);
     }
-    let Some(raw) = run_git_hardened(repo_dir, &args, cancel) else {
+    let Some(raw) = run_git_hardened(git_bin, repo_dir, &args, cancel) else {
         return ("unknown".to_owned(), Vec::new());
     };
     parse_branch_and_status(&raw, prefix, config.max_working_tree_lines)
 }
 
+pub(super) fn query_head_sha(
+    git_bin: &Path,
+    repo_dir: &Path,
+    cancel: Option<&AtomicBool>,
+) -> Option<String> {
+    let raw = run_git_hardened(git_bin, repo_dir, &["rev-parse", "--short", "HEAD"], cancel)?;
+    let trimmed = raw.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+pub(super) fn query_branches(
+    git_bin: &Path,
+    repo_dir: &Path,
+    config: &GitContextConfig,
+    cancel: Option<&AtomicBool>,
+) -> Vec<GitBranchEntry> {
+    if config.max_branches == 0 {
+        return Vec::new();
+    }
+    let count_arg = format!("--count={}", config.max_branches);
+    let fmt = concat!(
+        "--format=%(HEAD)%1f%(refname:short)%1f%(objectname:short)",
+        "%1f%(upstream:short)%1f%(upstream:trackshort)%00",
+    );
+    let Some(raw) = run_git_hardened(
+        git_bin,
+        repo_dir,
+        &[
+            "for-each-ref",
+            "--sort=-committerdate",
+            &count_arg,
+            fmt,
+            "refs/heads",
+        ],
+        cancel,
+    ) else {
+        return Vec::new();
+    };
+    parse_branches(&raw, config.max_branches)
+}
+
 pub(super) fn query_diff_numstat(
+    git_bin: &Path,
     repo_dir: &Path,
     config: &GitContextConfig,
     prefix: &str,
@@ -38,7 +87,7 @@ pub(super) fn query_diff_numstat(
     if !prefix.is_empty() {
         head_args.extend(["--relative", "--", "."]);
     }
-    if let Some(raw) = run_git_hardened(repo_dir, &head_args, cancel) {
+    if let Some(raw) = run_git_hardened(git_bin, repo_dir, &head_args, cancel) {
         return parse_diff_numstat(&raw, config.max_diff_numstat_lines);
     }
 
@@ -53,38 +102,72 @@ pub(super) fn query_diff_numstat(
     if !prefix.is_empty() {
         cached_args.extend(["--relative", "--", "."]);
     }
-    let Some(raw) = run_git_hardened(repo_dir, &cached_args, cancel) else {
+    let Some(raw) = run_git_hardened(git_bin, repo_dir, &cached_args, cancel) else {
         return Vec::new();
     };
     parse_diff_numstat(&raw, config.max_diff_numstat_lines)
 }
 
 pub(super) fn query_recent_commits(
+    git_bin: &Path,
     repo_dir: &Path,
     config: &GitContextConfig,
     prefix: &str,
     cancel: Option<&AtomicBool>,
-) -> Vec<GitCommitEntry> {
-    if config.max_commits == 0 {
-        return Vec::new();
+) -> (Vec<GitCommitEntry>, bool) {
+    if config.max_commits == Some(0) {
+        return (Vec::new(), false);
     }
-    let limit = format!("-{}", config.max_commits);
-    let mut args = vec![
-        "log",
-        limit.as_str(),
-        "--no-show-signature",
-        "--format=%h%x1f%s%x1f%b%x00",
-    ];
+    let limit_arg = config.max_commits.map(|n| format!("-{n}"));
+    let mut args = vec!["log"];
+    if let Some(lim) = &limit_arg {
+        args.push(lim.as_str());
+    }
+    args.extend(["--no-show-signature", "--format=%h%x1f%s%x1f%b%x00"]);
     if !prefix.is_empty() {
         args.extend(["--", "."]);
     }
-    let Some(raw) = run_git_hardened(repo_dir, &args, cancel) else {
-        return Vec::new();
+
+    let timeout = if config.max_commits.is_none() {
+        Duration::from_millis(GIT_FULL_HISTORY_TIMEOUT_MS)
+    } else {
+        Duration::from_millis(GIT_COMMAND_TIMEOUT_MS)
     };
-    parse_recent_commits(&raw, config.max_commit_body_chars)
+
+    match run_git_hardened_with_timeout(git_bin, repo_dir, &args, timeout, cancel) {
+        Ok(raw) => (
+            parse_recent_commits(&raw, config.max_commit_body_chars, config.max_body_commits),
+            false,
+        ),
+        Err(GitRunError::TimedOut) if config.max_commits.is_none() => {
+            // Fall back to the 50 newest commits if full history exceeds the safety timeout.
+            let mut fallback = vec![
+                "log",
+                "-50",
+                "--no-show-signature",
+                "--format=%h%x1f%s%x1f%b%x00",
+            ];
+            if !prefix.is_empty() {
+                fallback.extend(["--", "."]);
+            }
+            let commits = run_git_hardened(git_bin, repo_dir, &fallback, cancel).map_or_else(
+                Vec::new,
+                |raw| {
+                    parse_recent_commits(
+                        &raw,
+                        config.max_commit_body_chars,
+                        config.max_body_commits,
+                    )
+                },
+            );
+            (commits, true)
+        }
+        Err(_) => (Vec::new(), false),
+    }
 }
 
 pub(super) fn query_recent_tags(
+    git_bin: &Path,
     repo_dir: &Path,
     config: &GitContextConfig,
     cancel: Option<&AtomicBool>,
@@ -94,6 +177,7 @@ pub(super) fn query_recent_tags(
     }
     let count_arg = format!("--count={}", config.max_tags);
     let Some(raw) = run_git_hardened(
+        git_bin,
         repo_dir,
         &[
             "for-each-ref",
@@ -110,6 +194,7 @@ pub(super) fn query_recent_tags(
 }
 
 pub(super) fn query_hotspots(
+    git_bin: &Path,
     repo_dir: &Path,
     config: &GitContextConfig,
     prefix: &str,
@@ -130,7 +215,7 @@ pub(super) fn query_hotspots(
         // Scope hotspot commit history and emitted file paths strictly to the opened subfolder.
         args.extend(["--relative", "--", "."]);
     }
-    let Some(raw) = run_git_hardened(repo_dir, &args, cancel) else {
+    let Some(raw) = run_git_hardened(git_bin, repo_dir, &args, cancel) else {
         return Vec::new();
     };
     parse_hotspots(&raw, config.max_hotspots)

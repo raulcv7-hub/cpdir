@@ -1,12 +1,51 @@
-//! Pure parsers for Git commit logs, tag annotations, and hotspot counts.
+//! Pure parsers for Git branches, commit logs, tag annotations, and hotspot counts.
 
 use std::collections::HashMap;
 
-use crate::domain::{GitCommitEntry, GitHotspotEntry, GitTagEntry};
+use crate::domain::{GitBranchEntry, GitCommitEntry, GitHotspotEntry, GitTagEntry};
 
-/// Parses NUL-delimited `git log` records into truncated [`GitCommitEntry`] items.
+/// Parses NUL-delimited `git for-each-ref` branch records into [`GitBranchEntry`] items.
 #[must_use]
-pub(crate) fn parse_recent_commits(raw: &str, max_body_chars: usize) -> Vec<GitCommitEntry> {
+pub(crate) fn parse_branches(raw: &str, max_branches: usize) -> Vec<GitBranchEntry> {
+    if max_branches == 0 {
+        return Vec::new();
+    }
+    let mut branches = Vec::new();
+    for record in raw.split('\0') {
+        let trimmed_rec = record.trim_matches(['\r', '\n']);
+        if trimmed_rec.is_empty() {
+            continue;
+        }
+        let mut parts = trimmed_rec.splitn(5, '\x1f');
+        let is_current = parts.next().is_some_and(|mark| mark.trim() == "*");
+        let name = parts.next().unwrap_or_default().trim();
+        if name.is_empty() {
+            continue;
+        }
+        let short_sha = parts.next().unwrap_or_default().trim().to_owned();
+        let upstream = optional_trimmed(parts.next());
+        let track = optional_trimmed(parts.next());
+        branches.push(GitBranchEntry {
+            name: name.to_owned(),
+            short_sha,
+            is_current,
+            upstream,
+            track,
+        });
+        if branches.len() >= max_branches {
+            break;
+        }
+    }
+    branches
+}
+
+/// Parses NUL-delimited `git log` records, retaining bodies only for the newest `max_body_commits`.
+#[must_use]
+pub(crate) fn parse_recent_commits(
+    raw: &str,
+    max_body_chars: usize,
+    max_body_commits: usize,
+) -> Vec<GitCommitEntry> {
     let mut commits = Vec::new();
     for record in raw.split('\0') {
         let trimmed_rec = record.trim_matches(['\r', '\n']);
@@ -18,9 +57,12 @@ pub(crate) fn parse_recent_commits(raw: &str, max_body_chars: usize) -> Vec<GitC
             continue;
         };
         let subject = parts.next().unwrap_or_default().trim().to_owned();
-        let body = parts
-            .next()
-            .and_then(|raw_body| format_optional_summary(raw_body, max_body_chars));
+        let raw_body = parts.next();
+        let body = if commits.len() < max_body_commits {
+            raw_body.and_then(|text| format_optional_summary(text, max_body_chars))
+        } else {
+            None
+        };
 
         commits.push(GitCommitEntry {
             short_hash: short_hash.trim().to_owned(),
@@ -84,6 +126,12 @@ pub(crate) fn parse_hotspots(raw: &str, max_hotspots: usize) -> Vec<GitHotspotEn
     });
     spots.truncate(max_hotspots);
     spots
+}
+
+fn optional_trimmed(raw: Option<&str>) -> Option<String> {
+    raw.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
 }
 
 fn format_optional_summary(raw: &str, max_chars: usize) -> Option<String> {

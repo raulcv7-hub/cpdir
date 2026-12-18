@@ -33,14 +33,23 @@ pub const DEFAULT_RESCAN_MAX_ENTRIES: usize = 2_000;
 /// Entry threshold above which an ignored directory without rescue rules defers traversal.
 pub const DEFAULT_IGNORED_DIR_PRUNE_THRESHOLD: usize = 250;
 
-/// Maximum time in milliseconds allowed per read-only `git` query before aborting.
+/// Maximum time in milliseconds allowed per standard read-only `git` query before aborting.
 pub const GIT_COMMAND_TIMEOUT_MS: u64 = 4_000;
 
-/// Default maximum recent commits extracted for `<git_context>`.
-pub const DEFAULT_GIT_MAX_COMMITS: usize = 15;
+/// Maximum time in milliseconds allowed when loading full commit history before falling back.
+pub const GIT_FULL_HISTORY_TIMEOUT_MS: u64 = 8_000;
+
+/// Number of newest commits preserving optional truncated body text when loading full history.
+pub const DEFAULT_GIT_BODY_COMMITS: usize = 50;
+
+/// Commit count emitted under the compact `Recent50` Git history profile.
+pub const DEFAULT_GIT_RECENT_COMMIT_PRESET: usize = 50;
 
 /// Default maximum commit body characters before ellipsis truncation.
 pub const DEFAULT_GIT_MAX_COMMIT_BODY_CHARS: usize = 300;
+
+/// Default maximum local branches listed inside `<branches>`.
+pub const DEFAULT_GIT_MAX_BRANCHES: usize = 15;
 
 /// Default maximum recent Git tags extracted for `<git_context>`.
 pub const DEFAULT_GIT_MAX_TAGS: usize = 5;

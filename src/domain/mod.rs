@@ -17,8 +17,8 @@ pub mod tree;
 pub use findings::{SecretFinding, SecretRuleKind};
 pub use folding::VisibleRow;
 pub use git_snapshot::{
-    GitCommitEntry, GitContextSnapshot, GitDiffNumstatEntry, GitDiffStat, GitHotspotEntry,
-    GitTagEntry,
+    GitBranchEntry, GitCommitEntry, GitContextSnapshot, GitDiffNumstatEntry, GitDiffStat,
+    GitHistoryMode, GitHotspotEntry, GitTagEntry,
 };
 pub use inspector::{InspectorEntry, InspectorEntryKind, InspectorTab};
 pub use merge::MergeSubtreeOutcome;
