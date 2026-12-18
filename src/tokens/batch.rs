@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 
-use crate::domain::{DirectoryTree, NodeId, NodeKind};
+use crate::domain::{DirectoryTree, FileTokens, NodeId, NodeKind};
 use crate::tokens::counter::TokenCounter;
 
 /// Counts tokens for all readable text files in `tree` and auto-deselects entries above `threshold`.
@@ -31,7 +31,7 @@ pub fn populate_token_counts<S: BuildHasher>(
         if let Some(node) = tree.get_mut(id)
             && let NodeKind::TextFile(file) = &mut node.kind
         {
-            file.tokens = token_count;
+            file.tokens = FileTokens::Counted(token_count);
             if token_count > auto_deselect_threshold {
                 file.state.mark_exceeds_token_threshold();
             }

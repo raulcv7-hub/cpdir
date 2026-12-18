@@ -93,12 +93,7 @@ fn tui_unified_inspector_tabs_toggle_and_jump_to_collapsed_folder() {
         .add_text_file(
             DirectoryTree::ROOT,
             "evil\u{202E}gpj.rs\x1B",
-            TextFileData {
-                byte_len: 10,
-                tokens: 5,
-                secret_hits: 0,
-                state: TextFileState::new(NaturalSelection::Included),
-            },
+            TextFileData::counted(10, 5, 0, TextFileState::new(NaturalSelection::Included)),
         )
         .expect("add bidi");
     let mut bidi_state = TuiAppState::new(bidi_tree, false);

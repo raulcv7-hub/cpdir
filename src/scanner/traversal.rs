@@ -278,12 +278,7 @@ impl WalkCtx<'_> {
         let file_id = self.tree.add_text_file(
             parent_id,
             &entry.name,
-            TextFileData {
-                byte_len: entry.byte_len,
-                tokens: 0,
-                secret_hits: 0,
-                state,
-            },
+            TextFileData::uncounted(entry.byte_len, state),
         )?;
         self.files.push(DiscoveredFile {
             node_id: file_id,

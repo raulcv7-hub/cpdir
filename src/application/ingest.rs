@@ -13,7 +13,7 @@ use crate::config::limits::{
     MAX_SELECTED_INLINE_CACHE_BYTES, MAX_UNSELECTED_INLINE_CACHE_BYTES,
 };
 use crate::domain::{
-    DirectoryTree, FileDiscardReason, NodeId, NodeKind, SecretFinding, TextFileState,
+    DirectoryTree, FileDiscardReason, FileTokens, NodeId, NodeKind, SecretFinding, TextFileState,
 };
 use crate::scanner::{
     DiscoveredFile, ReadFileOutcome, ScanConfig, discover_workspace_entries, read_bounded_utf8,
@@ -201,7 +201,7 @@ fn apply_eval_batch(
                     && let NodeKind::TextFile(file) = &mut node.kind
                 {
                     file.byte_len = byte_len;
-                    file.tokens = tokens;
+                    file.tokens = FileTokens::Counted(tokens);
                     if exceeds_threshold {
                         file.state.mark_exceeds_token_threshold();
                     }

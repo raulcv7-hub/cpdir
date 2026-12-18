@@ -38,6 +38,50 @@ impl fmt::Display for TreeError {
 
 impl std::error::Error for TreeError {}
 
+/// Tokenization lifecycle state for a discovered text file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileTokens {
+    /// File was skipped during initial scan (ignored or inside a lazy folder) and not tokenized.
+    Uncounted,
+    /// File was read, scanned for secrets, and counted with `o200k_base`.
+    Counted(usize),
+}
+
+impl FileTokens {
+    /// Returns the counted token total if already analyzed.
+    #[must_use]
+    pub const fn get(self) -> Option<usize> {
+        match self {
+            Self::Uncounted => None,
+            Self::Counted(n) => Some(n),
+        }
+    }
+
+    /// Returns counted tokens or `0` when still uncounted.
+    #[must_use]
+    pub const fn get_or_zero(self) -> usize {
+        match self {
+            Self::Uncounted => 0,
+            Self::Counted(n) => n,
+        }
+    }
+
+    /// Returns `true` if this file has already been read and tokenized.
+    #[must_use]
+    pub const fn is_counted(self) -> bool {
+        matches!(self, Self::Counted(_))
+    }
+}
+
+/// Discovery lifecycle state for a directory node inside [`crate::domain::DirectoryTree`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirLoadState {
+    /// Direct children have been enumerated from disk.
+    Loaded,
+    /// Ignored subtree whose contents were deferred to keep startup non-blocking.
+    LazyIgnored,
+}
+
 /// Metadata specific to directory entries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DirectoryData {
@@ -47,6 +91,8 @@ pub struct DirectoryData {
     pub is_expanded: bool,
     /// Explicit folder-level exclusion override (`Some(false)`) propagated to new files.
     pub folder_override: Option<bool>,
+    /// Whether children were enumerated or deferred as an ignored subtree.
+    pub load_state: DirLoadState,
 }
 
 /// Metadata specific to readable `UTF-8` text files.
@@ -54,8 +100,8 @@ pub struct DirectoryData {
 pub struct TextFileData {
     /// File byte size on disk.
     pub byte_len: u64,
-    /// Exact token count assigned by the tokenizer.
-    pub tokens: usize,
+    /// Tokenization state (`Uncounted` for lazy ignored files or `Counted(n)`).
+    pub tokens: FileTokens,
     /// Number of potential secret findings detected inside the file.
     pub secret_hits: usize,
     /// Algebraic inclusion state combining natural defaults and user overrides.
@@ -73,8 +119,19 @@ impl TextFileData {
     ) -> Self {
         Self {
             byte_len,
-            tokens,
+            tokens: FileTokens::Counted(tokens),
             secret_hits,
+            state,
+        }
+    }
+
+    /// Creates metadata for an ignored or lazy text file whose body has not been read yet.
+    #[must_use]
+    pub const fn uncounted(byte_len: u64, state: TextFileState) -> Self {
+        Self {
+            byte_len,
+            tokens: FileTokens::Uncounted,
+            secret_hits: 0,
             state,
         }
     }
@@ -82,7 +139,7 @@ impl TextFileData {
     /// Returns the counted `o200k_base` tokens if this file has been analyzed.
     #[must_use]
     pub const fn token_count(&self) -> Option<usize> {
-        Some(self.tokens)
+        self.tokens.get()
     }
 }
 

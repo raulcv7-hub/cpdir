@@ -110,12 +110,7 @@ fn tui_abs_path_toggle_updates_chrome_and_emits_escaped_root_path() {
         .add_text_file(
             DirectoryTree::ROOT,
             "main.rs",
-            TextFileData {
-                byte_len: 12,
-                tokens: 4,
-                secret_hits: 0,
-                state: TextFileState::new(NaturalSelection::Included),
-            },
+            TextFileData::counted(12, 4, 0, TextFileState::new(NaturalSelection::Included)),
         )
         .expect("main.rs");
     let contents = HashMap::from([(main_id, "fn main() {}\n".to_owned())]);
@@ -239,12 +234,12 @@ fn tui_responsive_layout_pins_badges_on_narrow_terminals_and_scrolls() {
     tree.add_text_file(
         parent,
         "extremely_long_enterprise_controller_café_🚀.tsx",
-        TextFileData {
-            byte_len: 1_200,
-            tokens: 420,
-            secret_hits: 1,
-            state: TextFileState::new(NaturalSelection::Excluded(NaturalExclusion::GitIgnore)),
-        },
+        TextFileData::counted(
+            1_200,
+            420,
+            1,
+            TextFileState::new(NaturalSelection::Excluded(NaturalExclusion::GitIgnore)),
+        ),
     )
     .expect("long nested file");
 
@@ -252,12 +247,12 @@ fn tui_responsive_layout_pins_badges_on_narrow_terminals_and_scrolls() {
         tree.add_text_file(
             DirectoryTree::ROOT,
             format!("item_{idx:02}.rs"),
-            TextFileData {
-                byte_len: 200,
-                tokens: 50,
-                secret_hits: usize::from(idx == 0),
-                state: TextFileState::new(NaturalSelection::Included),
-            },
+            TextFileData::counted(
+                200,
+                50,
+                usize::from(idx == 0),
+                TextFileState::new(NaturalSelection::Included),
+            ),
         )
         .expect("extra item");
     }

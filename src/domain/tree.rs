@@ -4,7 +4,8 @@ use std::collections::HashMap;
 
 use crate::domain::findings::SecretFinding;
 pub use crate::domain::node::{
-    DirectoryData, NodeId, NodeKind, PrunedDir, TextFileData, TreeError, TreeNode,
+    DirLoadState, DirectoryData, FileTokens, NodeId, NodeKind, PrunedDir, TextFileData, TreeError,
+    TreeNode,
 };
 use crate::domain::selection::{FileDiscardReason, PrunedDirReason};
 
@@ -31,6 +32,7 @@ impl DirectoryTree {
                 children: Vec::new(),
                 is_expanded: true,
                 folder_override: None,
+                load_state: DirLoadState::Loaded,
             }),
         };
         Self {
@@ -110,6 +112,7 @@ impl DirectoryTree {
                 children: Vec::new(),
                 is_expanded,
                 folder_override: None,
+                load_state: DirLoadState::Loaded,
             }),
         )
     }

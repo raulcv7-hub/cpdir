@@ -22,24 +22,19 @@ fn tui_secret_warnings_inspector_tab_git_tokens_and_exclude_action() {
     tree.add_text_file(
         DirectoryTree::ROOT,
         "main.rs",
-        TextFileData {
-            byte_len: 800,
-            tokens: 400,
-            secret_hits: 0,
-            state: TextFileState::new(NaturalSelection::Included),
-        },
+        TextFileData::counted(800, 400, 0, TextFileState::new(NaturalSelection::Included)),
     )
     .expect("main.rs");
     let env_id = tree
         .add_text_file(
             DirectoryTree::ROOT,
             ".env",
-            TextFileData {
-                byte_len: 120,
-                tokens: 50,
-                secret_hits: 1,
-                state: TextFileState::new(NaturalSelection::Excluded(NaturalExclusion::GitIgnore)),
-            },
+            TextFileData::counted(
+                120,
+                50,
+                1,
+                TextFileState::new(NaturalSelection::Excluded(NaturalExclusion::GitIgnore)),
+            ),
         )
         .expect(".env");
     tree.set_secret_findings(
@@ -125,12 +120,7 @@ fn tui_help_modal_unselect_loading_view_and_empty_copy_guard() {
     tree.add_text_file(
         sub,
         "lib.rs",
-        TextFileData {
-            byte_len: 100,
-            tokens: 40,
-            secret_hits: 0,
-            state: TextFileState::new(NaturalSelection::Included),
-        },
+        TextFileData::counted(100, 40, 0, TextFileState::new(NaturalSelection::Included)),
     )
     .expect("lib.rs");
 

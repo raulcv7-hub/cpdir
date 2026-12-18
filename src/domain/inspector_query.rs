@@ -46,6 +46,7 @@ fn collect_unread_entries(tree: &DirectoryTree, metrics: &TreeMetrics) -> Vec<In
                             node_id: NodeId(idx),
                             reason,
                             tokens: file.tokens,
+                            byte_len: file.byte_len,
                         },
                     });
                 }

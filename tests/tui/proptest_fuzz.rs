@@ -108,12 +108,12 @@ fn build_tree_and_contents(
                     .add_text_file(
                         parent,
                         format!("f_{idx}.rs"),
-                        TextFileData {
-                            byte_len: 16,
+                        TextFileData::counted(
+                            16,
                             tokens,
-                            secret_hits: usize::from(has_sec),
-                            state: TextFileState::new(nat),
-                        },
+                            usize::from(has_sec),
+                            TextFileState::new(nat),
+                        ),
                     )
                     .expect("text");
                 if has_sec {

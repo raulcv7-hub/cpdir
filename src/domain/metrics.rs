@@ -134,3 +134,19 @@ pub fn format_token_count(tokens: usize) -> String {
     let tenths = (tokens % 1_000_000) / 100_000;
     format!("{millions}.{tenths}M")
 }
+
+/// Formats byte lengths compactly using integer math (e.g. `420 B`, `14.2 KB`, `1.8 MB`).
+#[must_use]
+pub fn format_byte_size(bytes: u64) -> String {
+    if bytes < 1_024 {
+        return format!("{bytes} B");
+    }
+    if bytes < 1_024 * 1_024 {
+        let whole = bytes / 1_024;
+        let tenths = ((bytes % 1_024) * 10) / 1_024;
+        return format!("{whole}.{tenths} KB");
+    }
+    let mib = bytes / (1_024 * 1_024);
+    let tenths = ((bytes % (1_024 * 1_024)) * 10) / (1_024 * 1_024);
+    format!("{mib}.{tenths} MB")
+}

@@ -24,10 +24,11 @@ impl DirectoryTree {
                     let selected = file.state.is_selected();
                     let has_secret = file.secret_hits > 0;
                     let is_natural = matches!(file.state.natural(), NaturalSelection::Included);
+                    let tokens = file.tokens.get_or_zero();
 
                     rollups[idx] = NodeRollup {
-                        selected_tokens: if selected { file.tokens } else { 0 },
-                        total_tokens: file.tokens,
+                        selected_tokens: if selected { tokens } else { 0 },
+                        total_tokens: tokens,
                         selected_files: usize::from(selected),
                         unread_files: usize::from(!selected),
                         discarded_files: 0,
@@ -39,7 +40,7 @@ impl DirectoryTree {
 
                     if selected {
                         counts.read_files += 1;
-                        counts.selected_tokens += file.tokens;
+                        counts.selected_tokens += tokens;
                         if has_secret {
                             counts.active_secret_files += 1;
                         }

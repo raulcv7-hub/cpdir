@@ -4,8 +4,8 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use crate::domain::{
-    FileDiscardReason, InspectorEntry, InspectorEntryKind, NodeId, NodeKind, PrunedDirReason,
-    SecretRuleKind, UnselectedReason,
+    FileDiscardReason, FileTokens, InspectorEntry, InspectorEntryKind, NodeId, NodeKind,
+    PrunedDirReason, SecretRuleKind, UnselectedReason, format_byte_size,
 };
 use crate::tui::state::TuiAppState;
 use crate::tui::view::badges::{
@@ -45,7 +45,16 @@ pub(super) fn build_inspector_entry_line(
             node_id,
             reason,
             tokens,
-        } => push_unread_file_spans(&mut spans, state, node_id, &clean_path, reason, tokens),
+            byte_len,
+        } => push_unread_file_spans(
+            &mut spans,
+            state,
+            node_id,
+            &clean_path,
+            reason,
+            tokens,
+            byte_len,
+        ),
         InspectorEntryKind::DiscardedPrunedDir { reason } => {
             push_pruned_dir_spans(&mut spans, &clean_path, reason);
         }
@@ -95,7 +104,8 @@ fn push_unread_file_spans(
     node_id: NodeId,
     clean_path: &str,
     reason: UnselectedReason,
-    tokens: usize,
+    tokens: FileTokens,
+    byte_len: u64,
 ) {
     let active = is_node_selected(state, node_id);
     spans.push(checkbox_span(active));
@@ -104,9 +114,14 @@ fn push_unread_file_spans(
         unselected_badge_style(reason),
     ));
     spans.push(Span::raw(format!(" {clean_path}")));
-    if tokens > 0 {
+    let badge = match tokens {
+        FileTokens::Counted(n) if n > 0 => Some(format_token_count(n)),
+        FileTokens::Counted(_) => None,
+        FileTokens::Uncounted => Some(format_byte_size(byte_len)),
+    };
+    if let Some(label) = badge {
         spans.push(Span::styled(
-            format!(" ({})", format_token_count(tokens)),
+            format!(" ({label})"),
             Style::new()
                 .fg(Color::Rgb(140, 145, 155))
                 .add_modifier(Modifier::DIM),

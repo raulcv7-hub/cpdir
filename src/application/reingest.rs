@@ -23,7 +23,8 @@ pub(super) fn apply_reingested_contents(
                 && let Some(node) = tree.get(new_id)
                 && let NodeKind::TextFile(file) = &node.kind
             {
-                let delta = compute_selected_xml_delta(c, &node.rel_path, &text, file.tokens);
+                let delta =
+                    compute_selected_xml_delta(c, &node.rel_path, &text, file.tokens.get_or_zero());
                 xml_deltas.insert(new_id, delta);
             }
             contents.insert(new_id, text);

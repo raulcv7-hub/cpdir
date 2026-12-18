@@ -3,8 +3,8 @@
 use std::fmt::Write as _;
 
 use crate::domain::{
-    DirectoryTree, FileDiscardReason, GitContextSnapshot, NodeKind, PrunedDir, UnselectedReason,
-    format_token_count,
+    DirectoryTree, FileDiscardReason, FileTokens, GitContextSnapshot, NodeKind, PrunedDir,
+    UnselectedReason, format_byte_size, format_token_count,
 };
 use crate::output::xml_escape::{push_escaped_xml_attr, push_escaped_xml_text};
 
@@ -89,11 +89,15 @@ fn render_stacked_directory_structure(tree: &DirectoryTree, out: &mut String) {
                 out.push_str("    ");
                 push_escaped_xml_text(out, &node.rel_path);
                 if let Some(reason) = file.state.unselected_reason() {
-                    out.push_str(" [unselected: ");
-                    out.push_str(unselected_reason_label(reason));
-                    out.push_str("] (");
-                    out.push_str(&format_token_count(file.tokens));
-                    out.push(')');
+                    let size_or_tokens = match file.tokens {
+                        FileTokens::Counted(n) => format_token_count(n),
+                        FileTokens::Uncounted => format_byte_size(file.byte_len),
+                    };
+                    let _ = write!(
+                        out,
+                        " [unselected: {}] ({size_or_tokens})",
+                        unselected_reason_label(reason),
+                    );
                 }
                 if file.secret_hits > 0 {
                     out.push_str(" [!]");

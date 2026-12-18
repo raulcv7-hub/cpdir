@@ -1,7 +1,7 @@
 //! Inspector tab and entry models shared across domain queries and UI rendering.
 
 use crate::domain::findings::SecretRuleKind;
-use crate::domain::node::NodeId;
+use crate::domain::node::{FileTokens, NodeId};
 use crate::domain::selection::{FileDiscardReason, PrunedDirReason, UnselectedReason};
 
 /// Active tab inside the unified inspector view.
@@ -46,7 +46,7 @@ pub enum InspectorEntryKind {
         node_id: NodeId,
         /// Number of unselected readable text files inside this subtree.
         unread_count: usize,
-        /// Total tokens across the unselected readable text files inside this subtree.
+        /// Total counted tokens across unselected files inside this subtree.
         tokens: usize,
     },
     /// Readable text file omitted from `<files>` for `reason`.
@@ -55,8 +55,10 @@ pub enum InspectorEntryKind {
         node_id: NodeId,
         /// Active reason the file is currently unselected.
         reason: UnselectedReason,
-        /// Token count assigned to this file.
-        tokens: usize,
+        /// Tokenization state assigned to this file.
+        tokens: FileTokens,
+        /// On-disk byte size for displaying uncounted lazy files.
+        byte_len: u64,
     },
     /// Dependency or VCS directory pruned before tree ingestion.
     DiscardedPrunedDir {

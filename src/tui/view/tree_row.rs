@@ -4,7 +4,8 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use crate::domain::{
-    FileDiscardReason, FolderSelectionState, NodeKind, TextFileData, VisibleRow, WeightTier,
+    FileDiscardReason, FileTokens, FolderSelectionState, NodeKind, TextFileData, VisibleRow,
+    WeightTier, format_byte_size,
 };
 use crate::tui::state::TuiAppState;
 use crate::tui::view::badges::{discard_tag, secret_span, unselected_tag};
@@ -114,7 +115,10 @@ fn text_row_parts(
 ) -> RowParts {
     let active = file.state.is_selected();
     let checkbox = if active { "[x] " } else { "[ ] " };
-    let tier = WeightTier::from_tokens(file.tokens);
+    let tier = match file.tokens {
+        FileTokens::Counted(n) => WeightTier::from_tokens(n),
+        FileTokens::Uncounted => WeightTier::Light,
+    };
     let kind = if file.secret_hits > 0 {
         NodeVisualKind::SecretTextFile { active }
     } else {
@@ -123,10 +127,11 @@ fn text_row_parts(
     let style = node_label_style(tier, kind);
 
     prefix_spans.push(Span::styled(format!("  {checkbox}"), style));
-    let mut right_spans = vec![Span::styled(
-        format!(" ({})", format_token_count(file.tokens)),
-        style,
-    )];
+    let weight_badge = match file.tokens {
+        FileTokens::Counted(n) => format!(" ({})", format_token_count(n)),
+        FileTokens::Uncounted => format!(" ({})", format_byte_size(file.byte_len)),
+    };
+    let mut right_spans = vec![Span::styled(weight_badge, style)];
     if let Some(reason) = file.state.unselected_reason() {
         right_spans.push(Span::styled(
             format!(" [{}]", unselected_tag(reason)),

@@ -138,12 +138,12 @@ fn tui_mouse_inspector_tall_viewport_scroll_click_targets_exact_row() {
         tree.add_text_file(
             DirectoryTree::ROOT,
             format!("ign_{idx:02}.log"),
-            TextFileData {
-                byte_len: 30,
-                tokens: 10,
-                secret_hits: 0,
-                state: TextFileState::new(NaturalSelection::Excluded(NaturalExclusion::GitIgnore)),
-            },
+            TextFileData::counted(
+                30,
+                10,
+                0,
+                TextFileState::new(NaturalSelection::Excluded(NaturalExclusion::GitIgnore)),
+            ),
         )
         .expect("add ignored file");
     }
