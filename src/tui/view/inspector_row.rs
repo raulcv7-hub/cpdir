@@ -4,12 +4,13 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use crate::domain::{
-    FileDiscardReason, FileTokens, InspectorEntry, InspectorEntryKind, NodeId, NodeKind,
-    PrunedDirReason, SecretRuleKind, UnselectedReason, format_byte_size,
+    FileDiscardReason, FileTokens, InspectorEntry, InspectorEntryKind, NaturalExclusion, NodeId,
+    NodeKind, PrunedDirReason, SecretRuleKind, UnselectedReason, format_byte_size,
 };
 use crate::tui::state::TuiAppState;
 use crate::tui::view::badges::{
-    checkbox_span, discard_badge_style, discard_tag, unselected_badge_style, unselected_tag,
+    checkbox_span, discard_badge_style, discard_tag, exclusion_tag, unselected_badge_style,
+    unselected_tag,
 };
 use crate::tui::view::theme::{
     cursor_glyph_style, cursor_row_style, format_token_count, sanitize_tui_label,
@@ -41,6 +42,9 @@ pub(super) fn build_inspector_entry_line(
             unread_count,
             tokens,
         ),
+        InspectorEntryKind::LazyIgnoredDir { reason, .. } => {
+            push_lazy_ignored_dir_spans(&mut spans, &clean_path, reason);
+        }
         InspectorEntryKind::UnreadFile {
             node_id,
             reason,
@@ -96,6 +100,21 @@ fn push_unread_dir_spans(
         " {clean_path}/ ({unread_count} files, {})",
         format_token_count(tokens)
     )));
+}
+
+fn push_lazy_ignored_dir_spans(
+    spans: &mut Vec<Span<'static>>,
+    clean_path: &str,
+    reason: NaturalExclusion,
+) {
+    spans.push(checkbox_span(false));
+    spans.push(Span::styled(
+        format!("[{}]", exclusion_tag(reason)),
+        Style::new()
+            .fg(Color::Rgb(185, 165, 90))
+            .add_modifier(Modifier::BOLD),
+    ));
+    spans.push(Span::raw(format!(" {clean_path}/ (deferred)")));
 }
 
 fn push_unread_file_spans(

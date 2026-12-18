@@ -12,7 +12,8 @@ use crate::domain::{DirectoryTree, NodeId, NodeKind, TreeError};
 use crate::scanner::file_reader::{ReadFileOutcome, read_bounded_utf8};
 use crate::scanner::ignore_rules::IgnoreRuleStack;
 use crate::scanner::traversal::{
-    DiscoveredFile, DiscoveryOutput, DiscoveryProgress, WalkPolicy, WalkRequest, discover_tree,
+    DiscoveredFile, DiscoveryOutput, DiscoveryProgress, IgnoredDirPolicy, WalkPolicy, WalkRequest,
+    discover_tree,
 };
 
 const PARALLEL_READ_MIN_FILES: usize = 8;
@@ -121,7 +122,9 @@ pub(crate) fn discover_workspace_entries(
             config,
             policy: WalkPolicy {
                 max_entries: None,
-                ignored_dir_prune_threshold: Some(DEFAULT_IGNORED_DIR_PRUNE_THRESHOLD),
+                ignored_dirs: IgnoredDirPolicy::DeferVisibleAbove(
+                    DEFAULT_IGNORED_DIR_PRUNE_THRESHOLD,
+                ),
                 rel_prefix: "",
                 mark_pruned: false,
                 expand_included_dirs: true,

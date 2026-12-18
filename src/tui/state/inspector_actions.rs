@@ -66,6 +66,7 @@ impl TuiAppState {
         enum Action {
             ToggleNode(NodeId),
             ReingestPruned(String),
+            DeferNote,
             RejectNonText,
         }
 
@@ -79,6 +80,7 @@ impl TuiAppState {
             InspectorEntryKind::UnreadDir { node_id, .. }
             | InspectorEntryKind::UnreadFile { node_id, .. }
             | InspectorEntryKind::SecretItem { node_id, .. } => Action::ToggleNode(*node_id),
+            InspectorEntryKind::LazyIgnoredDir { .. } => Action::DeferNote,
             InspectorEntryKind::DiscardedPrunedDir { .. } => {
                 Action::ReingestPruned(entry.rel_path.clone())
             }
@@ -92,6 +94,9 @@ impl TuiAppState {
             }
             Action::ReingestPruned(rel_path) => {
                 self.pending_reingest = Some(rel_path);
+            }
+            Action::DeferNote => {
+                self.set_inspector_status("Press Enter to jump to this folder in the tree.");
             }
             Action::RejectNonText => {
                 self.set_inspector_status("Binary or invalid UTF-8 files cannot enter strict XML.");

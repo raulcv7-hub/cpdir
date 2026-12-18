@@ -30,8 +30,8 @@ pub const TOKEN_CHUNK_TARGET_BYTES: usize = 128 * 1024;
 /// Hard entry cap applied when re-scanning a pruned dependency/output directory from the TUI.
 pub const DEFAULT_RESCAN_MAX_ENTRIES: usize = 2_000;
 
-/// Entry threshold above which an ignored directory without `.ignore` rules is pruned lazily.
-pub const DEFAULT_IGNORED_DIR_PRUNE_THRESHOLD: usize = 1_000;
+/// Entry threshold above which an ignored directory without rescue rules defers traversal.
+pub const DEFAULT_IGNORED_DIR_PRUNE_THRESHOLD: usize = 250;
 
 /// Maximum time in milliseconds allowed per read-only `git` query before aborting.
 pub const GIT_COMMAND_TIMEOUT_MS: u64 = 4_000;

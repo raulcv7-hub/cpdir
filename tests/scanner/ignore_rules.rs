@@ -4,11 +4,15 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use cpdir::domain::{
-    InspectorEntryKind, InspectorTab, NodeKind, PrunedDirReason, UnselectedReason,
+    DirLoadState, InspectorEntryKind, InspectorTab, NaturalExclusion, NodeKind, PrunedDirReason,
+    UnselectedReason,
 };
 use cpdir::output::render_strict_xml;
 use cpdir::scanner::walker::resolve_root_name;
-use cpdir::scanner::{DEFAULT_RESCAN_MAX_ENTRIES, ScanConfig, rescan_pruned_dir, scan_directory};
+use cpdir::scanner::{
+    DEFAULT_RESCAN_MAX_ENTRIES, ScanConfig, rescan_pruned_dir, scan_directory,
+    scan_lazy_ignored_dir,
+};
 
 use crate::common::workspace::{WorkspaceBuilder, mid_stream_corrupt_utf8_bytes, sample_png_bytes};
 use crate::common::xml_validator::{ParsedXmlFile, parse_strict_xml};
@@ -286,7 +290,7 @@ fn preserves_source_nested_build_and_vendor_while_pruning_package_outputs() {
 }
 
 #[test]
-fn prunes_massive_gitignored_subtree_without_losing_dotignore_rescues() {
+fn defers_massive_gitignored_subtree_visible_in_tree_without_losing_dotignore_rescues() {
     let ws = WorkspaceBuilder::new();
     ws.write_text(".gitignore", "renders/\nrescued_big/\n");
     ws.write_text("src/main.rs", "fn main() {}\n");
@@ -296,28 +300,49 @@ fn prunes_massive_gitignored_subtree_without_losing_dotignore_rescues() {
     ws.write_text("rescued_big/keep.txt", "rescued inside big folder\n");
     ws.populate_files("rescued_big/extra", 1_050, "tmp");
 
-    let scan = scan_directory(ws.root(), &ScanConfig::default()).expect("scan");
-    let pruned: Vec<(&str, PrunedDirReason)> = scan
+    let mut scan = scan_directory(ws.root(), &ScanConfig::default()).expect("scan");
+    assert_eq!(scan.tree.pruned_dirs(), &[]);
+
+    let (renders_idx, renders_node) = scan
         .tree
-        .pruned_dirs()
+        .nodes()
         .iter()
-        .map(|p| (p.rel_path.as_str(), p.reason))
-        .collect();
-    assert_eq!(pruned, vec![("renders", PrunedDirReason::IgnoredSubtree)]);
+        .enumerate()
+        .find(|(_, n)| n.rel_path == "renders")
+        .expect("renders stays visible in tree");
+    assert!(matches!(
+        &renders_node.kind,
+        NodeKind::Directory(d) if d.load_state == DirLoadState::LazyIgnored(NaturalExclusion::GitIgnore)
+    ));
 
     let xml = render_strict_xml(&scan.tree, &scan.contents, None).expect("xml");
+    assert!(xml.contains("renders/ [unselected: .gitignore, deferred]"));
     let parsed = parse_strict_xml(&xml).expect("valid xml");
     let paths: Vec<String> = parsed.files.into_iter().map(|f| f.path).collect();
     assert!(paths.contains(&"rescued_big/keep.txt".to_owned()));
 
-    let rescan = rescan_pruned_dir(
+    let renders_id = scan
+        .tree
+        .visible_rows()
+        .into_iter()
+        .find(|r| r.node_id.index() == renders_idx)
+        .expect("renders visible row")
+        .node_id;
+    let lazy_sub = scan_lazy_ignored_dir(
         ws.root(),
         "renders",
         &ScanConfig::default(),
         DEFAULT_RESCAN_MAX_ENTRIES,
+        false,
     )
-    .expect("rescan renders");
-    assert_eq!(rescan.contents.len(), 1_050);
+    .expect("lazy scan renders");
+    assert!(lazy_sub.contents.is_empty());
+    let outcome = scan
+        .tree
+        .populate_lazy_dir(renders_id, lazy_sub.tree)
+        .expect("populate lazy renders");
+    assert_eq!(outcome.id_map.len(), 1_050);
+    assert_eq!(scan.tree.compute_metrics().counts.read_files, 3);
 }
 
 #[test]

@@ -3,8 +3,8 @@
 use std::fmt::Write as _;
 
 use crate::domain::{
-    DirectoryTree, FileDiscardReason, FileTokens, GitContextSnapshot, NodeKind, PrunedDir,
-    UnselectedReason, format_byte_size, format_token_count,
+    DirLoadState, DirectoryTree, FileDiscardReason, FileTokens, GitContextSnapshot,
+    NaturalExclusion, NodeKind, PrunedDir, UnselectedReason, format_byte_size, format_token_count,
 };
 use crate::output::xml_escape::{push_escaped_xml_attr, push_escaped_xml_text};
 
@@ -74,17 +74,27 @@ fn render_stacked_directory_structure(tree: &DirectoryTree, out: &mut String) {
     while let Some(node_id) = stack.pop() {
         let node = &tree.nodes()[node_id.index()];
         match &node.kind {
-            NodeKind::Directory(dir) => {
-                if dir.children.is_empty() {
+            NodeKind::Directory(dir) => match dir.load_state {
+                DirLoadState::LazyIgnored(excl) => {
+                    out.push_str("    ");
+                    push_escaped_xml_text(out, &node.rel_path);
+                    let _ = writeln!(
+                        out,
+                        "/ [unselected: {}, deferred]",
+                        natural_exclusion_label(excl)
+                    );
+                }
+                DirLoadState::Loaded if dir.children.is_empty() => {
                     out.push_str("    ");
                     push_escaped_xml_text(out, &node.rel_path);
                     out.push_str("/\n");
-                } else {
+                }
+                DirLoadState::Loaded => {
                     for &child in dir.children.iter().rev() {
                         stack.push(child);
                     }
                 }
-            }
+            },
             NodeKind::TextFile(file) => {
                 out.push_str("    ");
                 push_escaped_xml_text(out, &node.rel_path);
@@ -130,6 +140,16 @@ fn format_pruned_dirs_summary(pruned: &[PrunedDir]) -> String {
         let _ = write!(out, ", ... (+{rest} more)");
     }
     out
+}
+
+const fn natural_exclusion_label(excl: NaturalExclusion) -> &'static str {
+    match excl {
+        NaturalExclusion::DotIgnore => ".ignore",
+        NaturalExclusion::RepomixIgnore => ".repomixignore",
+        NaturalExclusion::GitIgnore => ".gitignore",
+        NaturalExclusion::ExceedsTokenThreshold => ">50k",
+        NaturalExclusion::Pruned => "pruned",
+    }
 }
 
 const fn unselected_reason_label(reason: UnselectedReason) -> &'static str {

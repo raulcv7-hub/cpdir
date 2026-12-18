@@ -2,7 +2,7 @@
 
 use crate::domain::inspector::{InspectorEntry, InspectorEntryKind, InspectorTab};
 use crate::domain::metrics::TreeMetrics;
-use crate::domain::node::{NodeId, NodeKind};
+use crate::domain::node::{DirLoadState, NodeId, NodeKind};
 use crate::domain::tree::DirectoryTree;
 
 impl DirectoryTree {
@@ -25,7 +25,17 @@ fn collect_unread_entries(tree: &DirectoryTree, metrics: &TreeMetrics) -> Vec<In
     let mut entries = Vec::new();
     for (idx, node) in tree.nodes().iter().enumerate() {
         match &node.kind {
-            NodeKind::Directory(_) if idx > 0 => {
+            NodeKind::Directory(dir) if idx > 0 => {
+                if let DirLoadState::LazyIgnored(reason) = dir.load_state {
+                    entries.push(InspectorEntry {
+                        rel_path: node.rel_path.clone(),
+                        kind: InspectorEntryKind::LazyIgnoredDir {
+                            node_id: NodeId(idx),
+                            reason,
+                        },
+                    });
+                    continue;
+                }
                 let rollup = metrics.rollups.get(idx).copied().unwrap_or_default();
                 if rollup.selected_files == 0 && rollup.unread_files > 0 {
                     entries.push(InspectorEntry {

@@ -3,7 +3,7 @@
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::Span;
 
-use crate::domain::{FileDiscardReason, UnselectedReason};
+use crate::domain::{FileDiscardReason, NaturalExclusion, UnselectedReason};
 use crate::tui::view::theme::secret_marker_style;
 
 pub(super) fn checkbox_span(active: bool) -> Span<'static> {
@@ -29,6 +29,16 @@ pub(super) fn secret_span(active: bool) -> Span<'static> {
                 .fg(Color::Rgb(150, 75, 95))
                 .add_modifier(Modifier::DIM),
         )
+    }
+}
+
+pub(super) const fn exclusion_tag(excl: NaturalExclusion) -> &'static str {
+    match excl {
+        NaturalExclusion::DotIgnore => ".ignore",
+        NaturalExclusion::RepomixIgnore => ".repomixignore",
+        NaturalExclusion::GitIgnore => ".gitignore",
+        NaturalExclusion::ExceedsTokenThreshold => ">50k",
+        NaturalExclusion::Pruned => "pruned",
     }
 }
 

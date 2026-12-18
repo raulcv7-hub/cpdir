@@ -2,7 +2,9 @@
 
 use crate::domain::findings::SecretRuleKind;
 use crate::domain::node::{FileTokens, NodeId};
-use crate::domain::selection::{FileDiscardReason, PrunedDirReason, UnselectedReason};
+use crate::domain::selection::{
+    FileDiscardReason, NaturalExclusion, PrunedDirReason, UnselectedReason,
+};
 
 /// Active tab inside the unified inspector view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +50,13 @@ pub enum InspectorEntryKind {
         unread_count: usize,
         /// Total counted tokens across unselected files inside this subtree.
         tokens: usize,
+    },
+    /// Ignored directory whose children were deferred on startup and can load on demand.
+    LazyIgnoredDir {
+        /// Directory node handle inside [`crate::domain::DirectoryTree`].
+        node_id: NodeId,
+        /// Ignore rule family that deferred traversal.
+        reason: NaturalExclusion,
     },
     /// Readable text file omitted from `<files>` for `reason`.
     UnreadFile {
@@ -100,6 +109,7 @@ impl InspectorEntry {
     pub const fn node_id(&self) -> Option<NodeId> {
         match self.kind {
             InspectorEntryKind::UnreadDir { node_id, .. }
+            | InspectorEntryKind::LazyIgnoredDir { node_id, .. }
             | InspectorEntryKind::UnreadFile { node_id, .. }
             | InspectorEntryKind::DiscardedFile { node_id, .. }
             | InspectorEntryKind::SecretItem { node_id, .. } => Some(node_id),

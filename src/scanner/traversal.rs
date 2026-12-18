@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::config::rules::should_prune_dir;
 use crate::domain::{
-    DirectoryTree, NaturalSelection, NodeId, PrunedDirReason, TextFileData, TextFileState,
+    DirectoryTree, NaturalExclusion, NaturalSelection, NodeId, PrunedDirReason, TextFileData,
+    TextFileState,
 };
 use crate::scanner::dir_entries::{SortedEntry, read_sorted_entries};
 use crate::scanner::ignore_rules::{IgnoreDecision, IgnoreRuleStack};
@@ -36,9 +37,15 @@ pub(crate) struct DiscoveryOutput {
     pub(crate) cancelled: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IgnoredDirPolicy {
+    TraverseAll,
+    DeferVisibleAbove(usize),
+}
+
 pub(crate) struct WalkPolicy<'a> {
     pub(crate) max_entries: Option<usize>,
-    pub(crate) ignored_dir_prune_threshold: Option<usize>,
+    pub(crate) ignored_dirs: IgnoredDirPolicy,
     pub(crate) rel_prefix: &'a str,
     pub(crate) mark_pruned: bool,
     pub(crate) expand_included_dirs: bool,
@@ -228,18 +235,13 @@ impl WalkCtx<'_> {
         }
 
         let dir_decision = self.ignore_stack.evaluate(&entry.abs_path, true);
-        if matches!(
-            dir_decision,
-            IgnoreDecision::ExcludedByGitIgnore
-                | IgnoreDecision::ExcludedByDotIgnore
-                | IgnoreDecision::ExcludedByRepomixIgnore
-        ) && !self.ignore_stack.has_dot_ignore_whitelist()
-            && self.policy.ignored_dir_prune_threshold.is_some_and(|cap| {
-                should_prune_large_ignored_dir(&entry.abs_path, cap, self.cancel)
-            })
+        if let IgnoredDirPolicy::DeferVisibleAbove(cap) = self.policy.ignored_dirs
+            && let Some(excl) = ignored_dir_exclusion(dir_decision)
+            && !self.ignore_stack.has_dot_ignore_whitelist()
+            && should_prune_large_ignored_dir(&entry.abs_path, cap, self.cancel)
         {
             self.tree
-                .record_pruned_dir(child_rel, PrunedDirReason::IgnoredSubtree);
+                .add_lazy_ignored_dir(parent_id, &entry.name, excl)?;
             self.pruned_dirs += 1;
             return Ok(None);
         }
@@ -288,5 +290,14 @@ impl WalkCtx<'_> {
             mark_pruned: self.policy.mark_pruned,
         });
         Ok(())
+    }
+}
+
+const fn ignored_dir_exclusion(decision: IgnoreDecision) -> Option<NaturalExclusion> {
+    match decision {
+        IgnoreDecision::Included => None,
+        IgnoreDecision::ExcludedByDotIgnore => Some(NaturalExclusion::DotIgnore),
+        IgnoreDecision::ExcludedByRepomixIgnore => Some(NaturalExclusion::RepomixIgnore),
+        IgnoreDecision::ExcludedByGitIgnore => Some(NaturalExclusion::GitIgnore),
     }
 }

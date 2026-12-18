@@ -2,7 +2,9 @@
 
 use std::fmt;
 
-use crate::domain::selection::{FileDiscardReason, PrunedDirReason, TextFileState};
+use crate::domain::selection::{
+    FileDiscardReason, NaturalExclusion, PrunedDirReason, TextFileState,
+};
 
 /// Typed handle referencing a node inside [`crate::domain::DirectoryTree`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -78,8 +80,8 @@ impl FileTokens {
 pub enum DirLoadState {
     /// Direct children have been enumerated from disk.
     Loaded,
-    /// Ignored subtree whose contents were deferred to keep startup non-blocking.
-    LazyIgnored,
+    /// Ignored subtree whose enumeration was deferred to keep startup non-blocking.
+    LazyIgnored(NaturalExclusion),
 }
 
 /// Metadata specific to directory entries.
@@ -93,6 +95,14 @@ pub struct DirectoryData {
     pub folder_override: Option<bool>,
     /// Whether children were enumerated or deferred as an ignored subtree.
     pub load_state: DirLoadState,
+}
+
+impl DirectoryData {
+    /// Returns `true` when this directory's children have not been walked yet.
+    #[must_use]
+    pub const fn is_lazy_ignored(&self) -> bool {
+        matches!(self.load_state, DirLoadState::LazyIgnored(_))
+    }
 }
 
 /// Metadata specific to readable `UTF-8` text files.

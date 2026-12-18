@@ -7,7 +7,7 @@ pub use crate::domain::node::{
     DirLoadState, DirectoryData, FileTokens, NodeId, NodeKind, PrunedDir, TextFileData, TreeError,
     TreeNode,
 };
-use crate::domain::selection::{FileDiscardReason, PrunedDirReason};
+use crate::domain::selection::{FileDiscardReason, NaturalExclusion, PrunedDirReason};
 
 /// Arena-backed repository tree guaranteeing parent indices precede all descendants.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,6 +113,30 @@ impl DirectoryTree {
                 is_expanded,
                 folder_override: None,
                 load_state: DirLoadState::Loaded,
+            }),
+        )
+    }
+
+    /// Appends a collapsed ignored subdirectory whose children were deferred on startup.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TreeError::EmptyName`] if `name` is empty, or [`TreeError::InvalidParent`]
+    /// if `parent` does not point to an existing directory node.
+    pub fn add_lazy_ignored_dir(
+        &mut self,
+        parent: NodeId,
+        name: impl Into<String>,
+        reason: NaturalExclusion,
+    ) -> Result<NodeId, TreeError> {
+        self.insert_child(
+            parent,
+            name.into(),
+            NodeKind::Directory(DirectoryData {
+                children: Vec::new(),
+                is_expanded: false,
+                folder_override: None,
+                load_state: DirLoadState::LazyIgnored(reason),
             }),
         )
     }

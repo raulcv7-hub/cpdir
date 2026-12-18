@@ -1,13 +1,13 @@
-//! Arena-preserving insertion of re-scanned pruned directory subtrees.
+//! Arena-preserving insertion of re-scanned pruned and lazy-ignored directory subtrees.
 
 use std::cmp::Ordering;
 
-use crate::domain::tree::{DirectoryTree, NodeId, NodeKind, PrunedDir, TreeNode};
+use crate::domain::tree::{DirLoadState, DirectoryTree, NodeId, NodeKind, PrunedDir, TreeNode};
 
 /// Result emitted after merging a re-ingested pruned subtree into [`DirectoryTree`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MergeSubtreeOutcome {
-    /// Handle assigned to the newly inserted directory node.
+    /// Handle assigned to the newly inserted or populated directory node.
     pub inserted_dir: NodeId,
     /// Mapping from `(subtree_node_id, target_tree_node_id)` for remapping content buffers.
     pub id_map: Vec<(NodeId, NodeId)>,
@@ -53,21 +53,78 @@ impl DirectoryTree {
 
         self.pruned_dirs
             .retain(|entry| entry.rel_path != pruned_rel_path);
-        for nested_pruned in subtree.pruned_dirs {
-            let full = if nested_pruned.rel_path.is_empty() {
-                pruned_rel_path.to_owned()
-            } else {
-                format!("{pruned_rel_path}/{}", nested_pruned.rel_path)
-            };
-            self.pruned_dirs.push(PrunedDir {
-                rel_path: full,
-                reason: nested_pruned.reason,
-            });
-        }
+        append_nested_pruned(&mut self.pruned_dirs, subtree.pruned_dirs, pruned_rel_path);
 
         self.insert_dir_sorted(parent_id, inserted_dir, dir_name);
         Some(MergeSubtreeOutcome {
             inserted_dir,
+            id_map,
+        })
+    }
+
+    /// Populates an existing [`DirLoadState::LazyIgnored`] directory node with scanned children
+    /// while preserving existing [`NodeId`] handles and parent-before-child arena ordering.
+    pub fn populate_lazy_dir(
+        &mut self,
+        dir_id: NodeId,
+        subtree: Self,
+    ) -> Option<MergeSubtreeOutcome> {
+        let mut nodes_iter = subtree.nodes.into_iter();
+        let root_node = nodes_iter.next()?;
+        let NodeKind::Directory(sub_root) = root_node.kind else {
+            return None;
+        };
+        let parent_rel = match self.nodes.get(dir_id.0) {
+            Some(n) if matches!(n.kind, NodeKind::Directory(_)) => n.rel_path.clone(),
+            _ => return None,
+        };
+
+        let base_idx = self.nodes.len();
+        let mut id_map = Vec::with_capacity(nodes_iter.len());
+
+        for (idx_minus_one, mut node) in nodes_iter.enumerate() {
+            let old_id = NodeId(idx_minus_one + 1);
+            let new_id = NodeId(base_idx + idx_minus_one);
+            id_map.push((old_id, new_id));
+
+            node.parent = match node.parent {
+                Some(NodeId(0)) | None => Some(dir_id),
+                Some(pid) => Some(NodeId(base_idx + pid.index() - 1)),
+            };
+            node.rel_path = if parent_rel.is_empty() {
+                node.rel_path
+            } else {
+                format!("{parent_rel}/{}", node.rel_path)
+            };
+            if let NodeKind::Directory(dir) = &mut node.kind {
+                dir.is_expanded = false;
+                dir.folder_override = None;
+                for cid in &mut dir.children {
+                    *cid = NodeId(base_idx + cid.index() - 1);
+                }
+            }
+            self.nodes.push(node);
+        }
+
+        for (old_id, findings) in subtree.secret_findings {
+            if let Some(adj) = old_id.index().checked_sub(1) {
+                self.secret_findings
+                    .insert(NodeId(base_idx + adj), findings);
+            }
+        }
+        append_nested_pruned(&mut self.pruned_dirs, subtree.pruned_dirs, &parent_rel);
+
+        if let Some(NodeKind::Directory(dir)) = self.nodes.get_mut(dir_id.0).map(|n| &mut n.kind) {
+            dir.children = sub_root
+                .children
+                .into_iter()
+                .filter_map(|cid| cid.index().checked_sub(1).map(|adj| NodeId(base_idx + adj)))
+                .collect();
+            dir.load_state = DirLoadState::Loaded;
+        }
+
+        Some(MergeSubtreeOutcome {
+            inserted_dir: dir_id,
             id_map,
         })
     }
@@ -117,6 +174,22 @@ impl DirectoryTree {
         if let NodeKind::Directory(parent_dir) = &mut self.nodes[parent_id.0].kind {
             parent_dir.children.insert(insert_pos, new_dir_id);
         }
+    }
+}
+
+fn append_nested_pruned(dst: &mut Vec<PrunedDir>, nested: Vec<PrunedDir>, prefix: &str) {
+    for item in nested {
+        let full = if item.rel_path.is_empty() {
+            prefix.to_owned()
+        } else if prefix.is_empty() {
+            item.rel_path
+        } else {
+            format!("{prefix}/{}", item.rel_path)
+        };
+        dst.push(PrunedDir {
+            rel_path: full,
+            reason: item.reason,
+        });
     }
 }
 

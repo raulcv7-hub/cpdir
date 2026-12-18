@@ -1,6 +1,6 @@
 //! Pure iterative tree expansion, ancestor reveal, and visible-row flattening.
 
-use crate::domain::node::{NodeId, NodeKind};
+use crate::domain::node::{DirLoadState, NodeId, NodeKind};
 use crate::domain::tree::DirectoryTree;
 
 /// Flattened visible entry emitted for TUI rendering and cursor indexing.
@@ -45,10 +45,12 @@ impl DirectoryTree {
         }
     }
 
-    /// Expands every directory across the tree.
+    /// Expands every loaded directory across the tree without fake-expanding deferred folders.
     pub fn expand_all_dirs(&mut self) {
         for node in &mut self.nodes {
-            if let NodeKind::Directory(dir) = &mut node.kind {
+            if let NodeKind::Directory(dir) = &mut node.kind
+                && matches!(dir.load_state, DirLoadState::Loaded)
+            {
                 dir.is_expanded = true;
             }
         }

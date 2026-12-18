@@ -4,11 +4,11 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use crate::domain::{
-    FileDiscardReason, FileTokens, FolderSelectionState, NodeKind, TextFileData, VisibleRow,
-    WeightTier, format_byte_size,
+    DirLoadState, DirectoryData, FileDiscardReason, FileTokens, FolderSelectionState, NodeKind,
+    TextFileData, VisibleRow, WeightTier, format_byte_size,
 };
 use crate::tui::state::TuiAppState;
-use crate::tui::view::badges::{discard_tag, secret_span, unselected_tag};
+use crate::tui::view::badges::{discard_tag, exclusion_tag, secret_span, unselected_tag};
 use crate::tui::view::text_fit::{build_branch_guides, truncate_to_display_width};
 use crate::tui::view::theme::{
     NodeVisualKind, cursor_glyph_style, cursor_row_style, format_token_count, node_label_style,
@@ -65,7 +65,7 @@ fn prepare_row_parts(state: &TuiAppState, row: VisibleRow, is_cursor: bool) -> R
         NodeKind::Directory(dir) => dir_row_parts(
             prefix_spans,
             &clean_name,
-            dir.is_expanded,
+            dir,
             state.metrics().rollups[row.node_id.index()],
         ),
         NodeKind::TextFile(file) => text_row_parts(prefix_spans, clean_name, file),
@@ -76,15 +76,16 @@ fn prepare_row_parts(state: &TuiAppState, row: VisibleRow, is_cursor: bool) -> R
 fn dir_row_parts(
     mut prefix_spans: Vec<Span<'static>>,
     clean_name: &str,
-    is_expanded: bool,
+    dir: &DirectoryData,
     rollup: crate::domain::NodeRollup,
 ) -> RowParts {
-    let fold = if is_expanded { "▾ " } else { "▸ " };
-    let checkbox = match rollup.folder_selection {
-        FolderSelectionState::AllSelected => "[x] ",
-        FolderSelectionState::Partial => "[-] ",
-        FolderSelectionState::NoneSelected => "[ ] ",
-        FolderSelectionState::NoTextFiles => "[·] ",
+    let fold = if dir.is_expanded { "▾ " } else { "▸ " };
+    let checkbox = match (dir.load_state, rollup.folder_selection) {
+        (DirLoadState::Loaded, FolderSelectionState::AllSelected) => "[x] ",
+        (DirLoadState::Loaded, FolderSelectionState::Partial) => "[-] ",
+        (DirLoadState::LazyIgnored(_), _)
+        | (DirLoadState::Loaded, FolderSelectionState::NoneSelected) => "[ ] ",
+        (DirLoadState::Loaded, FolderSelectionState::NoTextFiles) => "[·] ",
     };
     let active = rollup.selected_files > 0;
     let tier = rollup.display_weight_tier(active);
@@ -95,6 +96,14 @@ fn dir_row_parts(
     let weight_text = format_dir_weight(rollup.selected_tokens, rollup.total_tokens);
     if !weight_text.is_empty() {
         right_spans.push(Span::styled(weight_text, style));
+    }
+    if let DirLoadState::LazyIgnored(excl) = dir.load_state {
+        right_spans.push(Span::styled(
+            format!(" [{}]", exclusion_tag(excl)),
+            Style::new()
+                .fg(Color::Rgb(110, 115, 125))
+                .add_modifier(Modifier::DIM),
+        ));
     }
     if rollup.has_any_secret {
         right_spans.push(secret_span(rollup.has_active_secret));
