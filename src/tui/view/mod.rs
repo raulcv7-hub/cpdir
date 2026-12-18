@@ -18,7 +18,9 @@ use ratatui::layout::Rect;
 
 use crate::tui::input::layout::TuiViewportAreas;
 use crate::tui::state::{TuiAppState, UiMode};
-use confirm_modals::{render_confirm_empty_modal, render_confirm_secrets_modal};
+use confirm_modals::{
+    render_confirm_empty_modal, render_confirm_massive_modal, render_confirm_secrets_modal,
+};
 use help_modal::render_help_modal;
 use inspector_modal::render_inspector_modal;
 
@@ -47,6 +49,10 @@ pub fn render_active_modal_with_layout(
         UiMode::Inspector { tab, .. } => render_inspector_modal(frame, area, state, layout, tab),
         UiMode::Help => render_help_modal(frame, area, state),
         UiMode::ConfirmEmptyCopy => render_confirm_empty_modal(frame, area),
+        UiMode::ConfirmMassive {
+            selected_tokens,
+            read_files,
+        } => render_confirm_massive_modal(frame, area, state, selected_tokens, read_files),
         UiMode::ConfirmSecrets {
             active_secret_files,
         } => {

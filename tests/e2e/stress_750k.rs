@@ -10,6 +10,7 @@ use cpdir::domain::{FileDiscardReason, InspectorTab};
 use cpdir::git::GitContextConfig;
 use cpdir::scanner::{ContentHydrationError, ScanConfig};
 use cpdir::state::{MemoryStore, SavedWorkspaceState, StateError};
+use cpdir::tui::UiMode;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::KeyCode;
@@ -103,6 +104,11 @@ fn stress_750k_tokens_full_pipeline_tui_reingest_and_strict_xml() {
     assert_eq!(state.metrics().counts.read_files, baseline_files);
 
     state.request_copy();
+    assert!(matches!(state.mode(), UiMode::ConfirmMassive { .. }));
+    let massive_screen = draw_and_dump(&mut terminal, &mut state);
+    assert!(massive_screen.contains("Large Selection"));
+    state.confirm_copy_anyway();
+
     let clip = RecordingClipboard::default();
     let outcome = session
         .export_clipboard(&state, &clip)

@@ -1,4 +1,4 @@
-//! Main tree rendering, color weight tiers, folding, Win32 release guard, and narrow viewports.
+//! Main tree rendering, color weight tiers, undo, folding, release guard, and narrow viewports.
 
 use std::collections::HashMap;
 
@@ -12,11 +12,10 @@ use cpdir::output::{XmlRenderOptions, render_strict_xml, render_strict_xml_with_
 use cpdir::scanner::ScanConfig;
 use cpdir::state::MemoryStore;
 use cpdir::tokens::TokenCounter;
-use cpdir::tui::AppExitAction;
-use cpdir::tui::TuiAppState;
+use cpdir::tui::{AppExitAction, TuiAppState, handle_key_event};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use ratatui::crossterm::event::KeyCode;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::Color;
 
 use crate::common::scan_helpers::{RecordingClipboard, scan_and_analyze};
@@ -27,7 +26,7 @@ use crate::common::workspace::{WorkspaceBuilder, sample_png_bytes};
 use crate::common::xml_validator::parse_strict_xml;
 
 #[test]
-fn tui_tree_workflow_verifies_colors_folding_release_guard_and_final_xml() {
+fn tui_tree_workflow_verifies_colors_undo_folding_release_guard_and_final_xml() {
     let ws = WorkspaceBuilder::new();
     let row = "{\"id\":123,\"name\":\"alpha_beta\",\"active\":true},\n";
     ws.write_text(".gitignore", "ignored/\n");
@@ -54,6 +53,10 @@ fn tui_tree_workflow_verifies_colors_folding_release_guard_and_final_xml() {
     assert!(initial.contains("Discarded: 2"));
     assert!(!initial.contains("secret.log"));
     assert_eq!(
+        find_substring_fg(&terminal, "src/"),
+        Some(Color::Rgb(115, 200, 255))
+    );
+    assert_eq!(
         find_substring_fg(&terminal, "main.rs"),
         Some(Color::Rgb(85, 220, 125))
     );
@@ -69,6 +72,15 @@ fn tui_tree_workflow_verifies_colors_folding_release_guard_and_final_xml() {
     release_key(&mut state, KeyCode::Char(' '));
     assert_eq!(state.metrics().counts.read_files, 3);
 
+    // Ctrl+Z reverses both mass toggles and folder toggles cleanly.
+    press_key(&mut state, KeyCode::Char('a'));
+    assert_eq!(state.metrics().counts.read_files, 0);
+    handle_key_event(
+        &mut state,
+        KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL),
+    );
+    assert_eq!(state.metrics().counts.read_files, 3);
+
     move_cursor_to(&mut state, "src");
     press_key(&mut state, KeyCode::Char(' '));
     let after_toggle = draw_and_dump(&mut terminal, &mut state);
@@ -77,6 +89,20 @@ fn tui_tree_workflow_verifies_colors_folding_release_guard_and_final_xml() {
         find_substring_fg(&terminal, "main.rs"),
         Some(Color::Rgb(42, 102, 60))
     );
+    assert_eq!(
+        find_substring_fg(&terminal, "src/"),
+        Some(Color::Rgb(85, 125, 165))
+    );
+
+    handle_key_event(
+        &mut state,
+        KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL),
+    );
+    assert_eq!(state.metrics().counts.read_files, 3);
+    assert!(!state.can_undo());
+
+    press_key(&mut state, KeyCode::Char(' '));
+    assert_eq!(state.metrics().counts.read_files, 1);
 
     press_key(&mut state, KeyCode::Tab);
     assert!(!draw_and_dump(&mut terminal, &mut state).contains("helper.rs"));

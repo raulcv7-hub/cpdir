@@ -17,12 +17,21 @@ pub fn handle_key_event(state: &mut TuiAppState, key: KeyEvent) {
         state.cancel_exit();
         return;
     }
+    if matches!(key.code, KeyCode::Char('z' | 'Z'))
+        && key.modifiers.contains(KeyModifiers::CONTROL)
+        && matches!(state.mode(), UiMode::Tree | UiMode::Inspector { .. })
+    {
+        let _ = state.undo_selection();
+        return;
+    }
 
     match state.mode() {
         UiMode::Tree => handle_tree_key(state, key.code),
         UiMode::Inspector { .. } => handle_inspector_key(state, key.code),
         UiMode::Help => handle_help_key(state, key.code),
-        UiMode::ConfirmEmptyCopy => handle_confirm_key(state, key.code, false),
+        UiMode::ConfirmEmptyCopy | UiMode::ConfirmMassive { .. } => {
+            handle_confirm_key(state, key.code, false);
+        }
         UiMode::ConfirmSecrets { .. } => handle_confirm_key(state, key.code, true),
     }
 }

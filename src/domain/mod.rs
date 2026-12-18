@@ -13,6 +13,7 @@ pub mod overrides;
 pub mod rollup;
 pub mod selection;
 pub mod tree;
+pub mod undo;
 
 pub use findings::{SecretFinding, SecretRuleKind};
 pub use folding::VisibleRow;
@@ -34,3 +35,4 @@ pub use selection::{
     TextFileState, UnselectedReason,
 };
 pub use tree::DirectoryTree;
+pub use undo::SelectionSnapshot;

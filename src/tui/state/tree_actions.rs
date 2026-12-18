@@ -100,6 +100,7 @@ impl TuiAppState {
             });
             return;
         }
+        self.push_undo_snapshot();
         self.tree.toggle_selection(row.node_id);
         self.refresh_metrics();
     }
@@ -115,18 +116,21 @@ impl TuiAppState {
 
     /// Resets all text files to safe natural selection defaults (`Select All`).
     pub fn select_all_default(&mut self) {
+        self.push_undo_snapshot();
         self.tree.select_all_default();
         self.refresh_metrics();
     }
 
     /// Deselects all readable text files (`Unselect All`).
     pub fn unselect_all(&mut self) {
+        self.push_undo_snapshot();
         self.tree.unselect_all();
         self.refresh_metrics();
     }
 
     /// Deselects all currently selected files carrying secret findings and returns to tree.
     pub fn exclude_active_secret_files(&mut self) {
+        self.push_undo_snapshot();
         self.tree.unselect_secret_files();
         self.refresh_metrics();
         self.modal = ActiveModal::None;

@@ -3,6 +3,9 @@
 /// Default token threshold above which readable files start deselected in the TUI.
 pub const DEFAULT_TOKEN_AUTO_DESELECT_THRESHOLD: usize = 50_000;
 
+/// Total selected token count above which copying prompts for explicit confirmation.
+pub const MASSIVE_CONTEXT_WARN_THRESHOLD: usize = 500_000;
+
 /// Hard file size ceiling (`5 MiB`) preventing OOM or stalls on giant dumps and blobs.
 pub const HARD_READ_BYTE_CAP: u64 = 5 * 1024 * 1024;
 

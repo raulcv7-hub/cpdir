@@ -95,6 +95,7 @@ impl TuiAppState {
 
         match action {
             Action::ToggleNode(node_id) => {
+                self.push_undo_snapshot();
                 self.tree.toggle_selection(node_id);
                 self.refresh_metrics();
             }
@@ -169,6 +170,7 @@ impl TuiAppState {
     ) -> Option<MergeSubtreeOutcome> {
         let outcome = self.tree.populate_lazy_dir(dir_id, subtree)?;
         if select_after_load {
+            self.push_undo_snapshot();
             self.tree.toggle_selection(dir_id);
         } else {
             self.tree.toggle_expand(dir_id);

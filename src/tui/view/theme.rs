@@ -1,4 +1,4 @@
-//! Color palette encoding token weight by hue, secret files in purple, and state by brightness.
+//! Color palette encoding directories in blue, weight by hue, secrets in purple, and state by brightness.
 
 use ratatui::style::{Color, Modifier, Style};
 
@@ -8,7 +8,7 @@ use crate::domain::{SecretRuleKind, WeightTier};
 /// Typed visual category preventing boolean parameter confusion when styling tree rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeVisualKind {
-    /// Directory row rendered bold when active or dimmed when fully unselected.
+    /// Directory row rendered in bold blue so folders stand out clearly from files.
     Directory {
         /// Whether at least one descendant file is currently selected.
         active: bool,
@@ -27,14 +27,22 @@ pub enum NodeVisualKind {
     Discarded,
 }
 
-/// Returns the `ratatui` style for a tree node combining weight hue, secrets, and brightness.
+/// Returns the `ratatui` style for a tree node combining directory accent, weight hue, and state.
 #[must_use]
 pub const fn node_label_style(tier: WeightTier, kind: NodeVisualKind) -> Style {
-    let (is_active, is_directory) = match kind {
+    let is_active = match kind {
         NodeVisualKind::Discarded => {
             return Style::new()
                 .fg(Color::Rgb(110, 115, 125))
                 .add_modifier(Modifier::DIM);
+        }
+        NodeVisualKind::Directory { active } => {
+            let fg = if active {
+                Color::Rgb(115, 200, 255)
+            } else {
+                Color::Rgb(85, 125, 165)
+            };
+            return Style::new().fg(fg).add_modifier(Modifier::BOLD);
         }
         NodeVisualKind::SecretTextFile { active } => {
             let fg = if active {
@@ -49,8 +57,7 @@ pub const fn node_label_style(tier: WeightTier, kind: NodeVisualKind) -> Style {
                 style.add_modifier(Modifier::DIM)
             };
         }
-        NodeVisualKind::Directory { active } => (active, true),
-        NodeVisualKind::TextFile { active } => (active, false),
+        NodeVisualKind::TextFile { active } => active,
     };
 
     let fg = match (tier, is_active) {
@@ -64,13 +71,12 @@ pub const fn node_label_style(tier: WeightTier, kind: NodeVisualKind) -> Style {
         (WeightTier::Critical, false) => Color::Rgb(130, 46, 46),
     };
 
-    let mut style = Style::new().fg(fg);
-    if is_active && is_directory {
-        style = style.add_modifier(Modifier::BOLD);
-    } else if !is_active {
-        style = style.add_modifier(Modifier::DIM);
+    let style = Style::new().fg(fg);
+    if is_active {
+        style
+    } else {
+        style.add_modifier(Modifier::DIM)
     }
-    style
 }
 
 /// Returns the highlight style applied to the active cursor row without erasing foreground hues.

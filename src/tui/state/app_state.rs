@@ -1,10 +1,17 @@
-//! Core TUI state coordinating directory metrics, navigation, context accounting, and modals.
+//! Core TUI state coordinating directory metrics, navigation, undo history, and modals.
 
-use crate::domain::{DirectoryTree, GitHistoryMode, NodeKind, TreeMetrics, VisibleRow};
+use std::collections::VecDeque;
+
+use crate::config::limits::MASSIVE_CONTEXT_WARN_THRESHOLD;
+use crate::domain::{
+    DirectoryTree, GitHistoryMode, NodeKind, SelectionSnapshot, TreeMetrics, VisibleRow,
+};
 use crate::tui::state::context_tokens::{ContextTokenState, GitContextSummary};
 use crate::tui::state::inspector::InspectorState;
 use crate::tui::state::modes::{ActiveModal, AppExitAction, PendingLazyDir, UiMode};
 use crate::tui::state::tree_nav::TreeNavigator;
+
+const MAX_UNDO_STEPS: usize = 50;
 
 /// Pure UI state holding the directory tree, cached metrics, tree navigator, and modal state.
 #[derive(Debug, Clone)]
@@ -13,6 +20,7 @@ pub struct TuiAppState {
     metrics: TreeMetrics,
     pub(super) nav: TreeNavigator,
     context: ContextTokenState,
+    undo_stack: VecDeque<SelectionSnapshot>,
     pub(super) pending_reingest: Option<String>,
     pub(super) pending_lazy_dir: Option<PendingLazyDir>,
     pub(super) modal: ActiveModal,
@@ -31,6 +39,7 @@ impl TuiAppState {
             metrics,
             nav,
             context: ContextTokenState::new(has_git_context),
+            undo_stack: VecDeque::new(),
             pending_reingest: None,
             pending_lazy_dir: None,
             modal: ActiveModal::None,
@@ -98,6 +107,23 @@ impl TuiAppState {
             ActiveModal::Inspector(ins) => Some(ins),
             _ => None,
         }
+    }
+
+    /// Returns `true` when at least one selection change can be undone via `Ctrl+Z`.
+    #[must_use]
+    pub fn can_undo(&self) -> bool {
+        !self.undo_stack.is_empty()
+    }
+
+    /// Reverts the most recent selection mutation, returning `true` when history was popped.
+    pub fn undo_selection(&mut self) -> bool {
+        let Some(snapshot) = self.undo_stack.pop_back() else {
+            return false;
+        };
+        self.tree.restore_selection(&snapshot);
+        self.refresh_metrics();
+        self.refresh_open_inspector();
+        true
     }
 
     /// Returns `true` when the workspace is inside a valid Git repository.
@@ -254,7 +280,7 @@ impl TuiAppState {
         self.modal = ActiveModal::None;
     }
 
-    /// Initiates clipboard copy, gating on empty selection or selected secret confirmation.
+    /// Initiates clipboard copy, gating on empty selection, secrets, or massive payloads.
     pub fn request_copy(&mut self) {
         let counts = self.metrics.counts;
         if counts.read_files == 0 {
@@ -262,6 +288,11 @@ impl TuiAppState {
         } else if counts.active_secret_files > 0 {
             self.modal = ActiveModal::ConfirmSecrets {
                 active_secret_files: counts.active_secret_files,
+            };
+        } else if counts.selected_tokens > MASSIVE_CONTEXT_WARN_THRESHOLD {
+            self.modal = ActiveModal::ConfirmMassive {
+                selected_tokens: counts.selected_tokens,
+                read_files: counts.read_files,
             };
         } else {
             self.exit_action = Some(AppExitAction::CopyToClipboard);
@@ -283,6 +314,13 @@ impl TuiAppState {
         self.refresh_metrics();
         self.nav.refresh(&self.tree);
         self.refresh_open_inspector();
+    }
+
+    pub(super) fn push_undo_snapshot(&mut self) {
+        if self.undo_stack.len() >= MAX_UNDO_STEPS {
+            self.undo_stack.pop_front();
+        }
+        self.undo_stack.push_back(self.tree.capture_selection());
     }
 
     pub(super) fn refresh_metrics(&mut self) {

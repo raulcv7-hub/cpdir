@@ -89,13 +89,14 @@ fn dir_row_parts(
     };
     let active = rollup.selected_files > 0;
     let tier = rollup.display_weight_tier(active);
-    let style = node_label_style(tier, NodeVisualKind::Directory { active });
+    let dir_style = node_label_style(tier, NodeVisualKind::Directory { active });
+    let weight_style = node_label_style(tier, NodeVisualKind::TextFile { active });
 
-    prefix_spans.push(Span::styled(format!("{fold}{checkbox}"), style));
+    prefix_spans.push(Span::styled(format!("{fold}{checkbox}"), dir_style));
     let mut right_spans = Vec::new();
     let weight_text = format_dir_weight(rollup.selected_tokens, rollup.total_tokens);
     if !weight_text.is_empty() {
-        right_spans.push(Span::styled(weight_text, style));
+        right_spans.push(Span::styled(weight_text, weight_style));
     }
     if let DirLoadState::LazyIgnored(excl) = dir.load_state {
         right_spans.push(Span::styled(
@@ -112,7 +113,7 @@ fn dir_row_parts(
     RowParts {
         prefix_spans,
         label: format!("{clean_name}/"),
-        label_style: style,
+        label_style: dir_style,
         right_spans,
     }
 }

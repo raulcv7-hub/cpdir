@@ -37,7 +37,10 @@ fn handle_mouse_scroll(state: &mut TuiAppState, delta: isize) -> bool {
             state.scroll_inspector(delta);
             true
         }
-        UiMode::Help | UiMode::ConfirmEmptyCopy | UiMode::ConfirmSecrets { .. } => false,
+        UiMode::Help
+        | UiMode::ConfirmEmptyCopy
+        | UiMode::ConfirmMassive { .. }
+        | UiMode::ConfirmSecrets { .. } => false,
     }
 }
 
@@ -54,7 +57,9 @@ fn handle_mouse_left_click(
             state.close_modal();
             true
         }
-        UiMode::ConfirmEmptyCopy | UiMode::ConfirmSecrets { .. } => false,
+        UiMode::ConfirmEmptyCopy
+        | UiMode::ConfirmMassive { .. }
+        | UiMode::ConfirmSecrets { .. } => false,
     }
 }
 

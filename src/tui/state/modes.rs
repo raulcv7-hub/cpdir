@@ -82,6 +82,13 @@ pub enum UiMode {
     Help,
     /// Confirmation prompt when pressing `Enter` with zero selected files.
     ConfirmEmptyCopy,
+    /// Confirmation prompt displayed on `Enter` when selected files exceed the massive threshold.
+    ConfirmMassive {
+        /// Total selected file tokens triggering the warning.
+        selected_tokens: usize,
+        /// Number of selected files to copy.
+        read_files: usize,
+    },
     /// Confirmation prompt displayed on `Enter` when selected files contain potential secrets.
     ConfirmSecrets {
         /// Number of selected files carrying `[!]` warnings.
@@ -104,7 +111,13 @@ pub(super) enum ActiveModal {
     Inspector(InspectorState),
     Help,
     ConfirmEmptyCopy,
-    ConfirmSecrets { active_secret_files: usize },
+    ConfirmMassive {
+        selected_tokens: usize,
+        read_files: usize,
+    },
+    ConfirmSecrets {
+        active_secret_files: usize,
+    },
 }
 
 impl ActiveModal {
@@ -117,6 +130,13 @@ impl ActiveModal {
             },
             Self::Help => UiMode::Help,
             Self::ConfirmEmptyCopy => UiMode::ConfirmEmptyCopy,
+            Self::ConfirmMassive {
+                selected_tokens,
+                read_files,
+            } => UiMode::ConfirmMassive {
+                selected_tokens: *selected_tokens,
+                read_files: *read_files,
+            },
             Self::ConfirmSecrets {
                 active_secret_files,
             } => UiMode::ConfirmSecrets {
