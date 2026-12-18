@@ -64,10 +64,10 @@ pub(super) fn run_tui_event_loop(
             true
         };
 
-        let mut reingest_needed = false;
+        let mut pending_work = false;
         if has_event {
             let first = event::read().map_err(|err| AppError::TerminalIo(err.to_string()))?;
-            reingest_needed = dispatch_app_event(state, &layout, &first, &mut needs_draw);
+            pending_work = dispatch_app_event(state, &layout, &first, &mut needs_draw);
 
             while state.exit_action().is_none()
                 && event::poll(Duration::ZERO)
@@ -75,14 +75,14 @@ pub(super) fn run_tui_event_loop(
             {
                 let next = event::read().map_err(|err| AppError::TerminalIo(err.to_string()))?;
                 if dispatch_app_event(state, &layout, &next, &mut needs_draw) {
-                    reingest_needed = true;
+                    pending_work = true;
                 }
             }
         }
 
         if state.exit_action().is_none()
-            && reingest_needed
-            && session.reingest_pending(state, DEFAULT_RESCAN_MAX_ENTRIES)
+            && pending_work
+            && session.process_pending_work(state, DEFAULT_RESCAN_MAX_ENTRIES)
         {
             last_fp = state.overhead_fingerprint();
             needs_draw = true;
@@ -122,5 +122,5 @@ fn dispatch_app_event(
         }
         _ => {}
     }
-    state.has_pending_reingest()
+    state.has_pending_work()
 }

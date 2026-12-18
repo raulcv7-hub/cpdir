@@ -2,14 +2,18 @@
 
 use std::time::{Duration, Instant};
 
-use cpdir::output::render_strict_xml;
+use cpdir::application::{RunOutcome, WorkspaceSession};
+use cpdir::config::limits::DEFAULT_RESCAN_MAX_ENTRIES;
+use cpdir::git::GitContextConfig;
+use cpdir::scanner::ScanConfig;
 use cpdir::security::SecretScanner;
-use cpdir::tui::{AppExitAction, TuiAppState, UiMode};
+use cpdir::state::MemoryStore;
+use cpdir::tui::UiMode;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::KeyCode;
 
-use crate::common::scan_helpers::scan_and_analyze;
+use crate::common::scan_helpers::RecordingClipboard;
 use crate::common::tui_harness::{draw_and_dump, move_cursor_to, press_key};
 use crate::common::workspace::WorkspaceBuilder;
 use crate::common::xml_validator::parse_strict_xml;
@@ -52,6 +56,7 @@ fn hostile_near_miss_inputs_scale_linearly_without_redos_backtracking() {
 #[test]
 fn end_to_end_secret_scan_tui_modal_select_all_protection_and_xml_output() {
     let ws = WorkspaceBuilder::new();
+    let state_ws = WorkspaceBuilder::new();
     let stripe = ["sk_live", "_51H1234567890abcdefgh"].concat();
     let aws = ["AKIA", "1234567890ABCDEF"].concat();
 
@@ -64,8 +69,14 @@ fn end_to_end_secret_scan_tui_modal_select_all_protection_and_xml_output() {
     ws.write_text("cfg/app.toml", "port = 8080\n");
     ws.write_text("src/keys.ts", &format!("export const K = \"{stripe}\";\n"));
 
-    let scan = scan_and_analyze(&ws);
-    let mut state = TuiAppState::new(scan.tree, false);
+    let store = MemoryStore::in_dir(state_ws.root());
+    let (mut session, mut state) = WorkspaceSession::open(
+        ws.root(),
+        store,
+        ScanConfig::default(),
+        GitContextConfig::default(),
+    )
+    .expect("open workspace");
     let mut terminal = Terminal::new(TestBackend::new(115, 26)).expect("terminal");
 
     let initial = draw_and_dump(&mut terminal, &mut state);
@@ -93,8 +104,10 @@ fn end_to_end_secret_scan_tui_modal_select_all_protection_and_xml_output() {
     press_key(&mut state, KeyCode::Char(' '));
     assert_eq!(state.metrics().counts.active_secret_files, 0);
 
+    // Selecting ignored `cfg/.env` hydrates and runs secret scan immediately on demand.
     move_cursor_to(&mut state, "cfg/.env");
     press_key(&mut state, KeyCode::Char(' '));
+    assert!(session.process_pending_work(&mut state, DEFAULT_RESCAN_MAX_ENTRIES));
     assert_eq!(state.metrics().counts.active_secret_files, 1);
 
     press_key(&mut state, KeyCode::Char('a'));
@@ -106,10 +119,11 @@ fn end_to_end_secret_scan_tui_modal_select_all_protection_and_xml_output() {
     assert!(!after_a_modal.contains("cfg/.env"));
 
     press_key(&mut state, KeyCode::Char('y'));
-    assert_eq!(state.exit_action(), Some(AppExitAction::CopyToClipboard));
+    let clip = RecordingClipboard::default();
+    let outcome = session.export_clipboard(&state, &clip).expect("export xml");
+    assert!(matches!(outcome, RunOutcome::Copied { .. }));
 
-    let xml = render_strict_xml(&state.into_tree(), &scan.contents, None).expect("xml");
-    let parsed = parse_strict_xml(&xml).expect("valid xml");
+    let parsed = parse_strict_xml(&clip.copied.borrow()[0]).expect("valid xml");
     let emitted: Vec<String> = parsed.files.into_iter().map(|f| f.path).collect();
     assert!(emitted.contains(&"src/keys.ts".to_owned()));
     assert!(emitted.contains(&".env.example".to_owned()));

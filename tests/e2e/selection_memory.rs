@@ -3,7 +3,9 @@
 use std::fs;
 use std::path::PathBuf;
 
+use cpdir::config::limits::HARD_READ_BYTE_CAP;
 use cpdir::output::render_strict_xml;
+use cpdir::scanner::hydrate_selected_contents;
 use cpdir::state::{MemoryStore, SavedWorkspaceState, StateError, normalize_dir_for_hash};
 use cpdir::tui::TuiAppState;
 
@@ -56,6 +58,13 @@ fn multi_run_disk_mutation_preserves_deltas_and_auto_includes_new_files() {
         .expect("valid json")
         .expect("saved state present");
     scan2.tree.apply_overrides(&loaded.overrides);
+    hydrate_selected_contents(
+        ws.root(),
+        &scan2.tree,
+        &mut scan2.contents,
+        HARD_READ_BYTE_CAP,
+    )
+    .expect("hydrate selected overrides");
 
     let mut ui2 = TuiAppState::new(scan2.tree, true);
     if let Some(git_on) = loaded.git_context_enabled {

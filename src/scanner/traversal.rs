@@ -282,13 +282,17 @@ impl WalkCtx<'_> {
             &entry.name,
             TextFileData::uncounted(entry.byte_len, state),
         )?;
-        self.files.push(DiscoveredFile {
-            node_id: file_id,
-            abs_path: entry.abs_path,
-            rel_path: child_rel,
-            natural,
-            mark_pruned: self.policy.mark_pruned,
-        });
+
+        // Never read or BPE-tokenize ignored files at startup; defer until user selection.
+        if matches!(natural, NaturalSelection::Included) {
+            self.files.push(DiscoveredFile {
+                node_id: file_id,
+                abs_path: entry.abs_path,
+                rel_path: child_rel,
+                natural,
+                mark_pruned: self.policy.mark_pruned,
+            });
+        }
         Ok(())
     }
 }

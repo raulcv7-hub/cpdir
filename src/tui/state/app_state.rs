@@ -1,9 +1,9 @@
 //! Core TUI state coordinating directory metrics, navigation, context accounting, and modals.
 
-use crate::domain::{DirectoryTree, TreeMetrics, VisibleRow};
+use crate::domain::{DirectoryTree, NodeKind, TreeMetrics, VisibleRow};
 use crate::tui::state::context_tokens::ContextTokenState;
 use crate::tui::state::inspector::InspectorState;
-use crate::tui::state::modes::{ActiveModal, AppExitAction, UiMode};
+use crate::tui::state::modes::{ActiveModal, AppExitAction, PendingLazyDir, UiMode};
 use crate::tui::state::tree_nav::TreeNavigator;
 
 /// Pure UI state holding the directory tree, cached metrics, tree navigator, and modal state.
@@ -14,6 +14,7 @@ pub struct TuiAppState {
     pub(super) nav: TreeNavigator,
     context: ContextTokenState,
     pub(super) pending_reingest: Option<String>,
+    pub(super) pending_lazy_dir: Option<PendingLazyDir>,
     pub(super) modal: ActiveModal,
     exit_action: Option<AppExitAction>,
     selection_revision: u64,
@@ -31,6 +32,7 @@ impl TuiAppState {
             nav,
             context: ContextTokenState::new(has_git_context),
             pending_reingest: None,
+            pending_lazy_dir: None,
             modal: ActiveModal::None,
             exit_action: None,
             selection_revision: 0,
@@ -41,6 +43,11 @@ impl TuiAppState {
     #[must_use]
     pub const fn tree(&self) -> &DirectoryTree {
         &self.tree
+    }
+
+    /// Returns a mutable reference to the underlying tree for application-layer hydration.
+    pub const fn tree_mut(&mut self) -> &mut DirectoryTree {
+        &mut self.tree
     }
 
     /// Consumes the UI state and yields the updated [`DirectoryTree`] (for persistence/XML).
@@ -200,6 +207,30 @@ impl TuiAppState {
         self.pending_reingest.is_some()
     }
 
+    /// Returns `true` if any selected text file still awaits on-demand reading and tokenization.
+    #[must_use]
+    pub fn has_uncounted_selected_files(&self) -> bool {
+        self.tree.nodes().iter().any(|node| {
+            matches!(
+                &node.kind,
+                NodeKind::TextFile(file) if file.state.is_selected() && !file.tokens.is_counted()
+            )
+        })
+    }
+
+    /// Returns `true` when any on-demand directory discovery or file hydration is queued.
+    #[must_use]
+    pub fn has_pending_work(&self) -> bool {
+        self.pending_reingest.is_some()
+            || self.pending_lazy_dir.is_some()
+            || self.has_uncounted_selected_files()
+    }
+
+    /// Returns and clears any pending lazy-ignored directory enumeration request.
+    pub fn take_pending_lazy_dir(&mut self) -> Option<PendingLazyDir> {
+        self.pending_lazy_dir.take()
+    }
+
     /// Toggles the `?` quick-reference help modal overlay.
     pub fn toggle_help(&mut self) {
         self.modal = match self.modal {
@@ -237,8 +268,33 @@ impl TuiAppState {
         self.exit_action = Some(AppExitAction::Cancelled);
     }
 
+    /// Recomputes metrics and visible rows after external tree hydration or node discards.
+    pub fn sync_after_tree_hydration(&mut self) {
+        self.refresh_metrics();
+        self.nav.refresh(&self.tree);
+        self.refresh_open_inspector();
+    }
+
     pub(super) fn refresh_metrics(&mut self) {
         self.metrics = self.tree.compute_metrics();
         self.selection_revision = self.selection_revision.saturating_add(1);
+    }
+
+    pub(super) fn refresh_open_inspector(&mut self) {
+        if let ActiveModal::Inspector(ins) = &self.modal {
+            let (tab, vh, cursor, note) = (
+                ins.tab(),
+                ins.viewport_height(),
+                ins.cursor(),
+                ins.status_note().map(str::to_owned),
+            );
+            let mut next = InspectorState::new(&self.tree, &self.metrics, tab);
+            next.set_viewport_height(vh);
+            next.set_cursor(cursor);
+            if let Some(msg) = note {
+                next.set_status_note(msg);
+            }
+            self.modal = ActiveModal::Inspector(next);
+        }
     }
 }

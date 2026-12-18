@@ -5,7 +5,7 @@ use crate::domain::{
 };
 use crate::tui::state::app_state::TuiAppState;
 use crate::tui::state::inspector::InspectorState;
-use crate::tui::state::modes::ActiveModal;
+use crate::tui::state::modes::{ActiveModal, PendingLazyDir};
 
 impl TuiAppState {
     /// Opens the unified inspector modal directly on `tab`.
@@ -61,12 +61,12 @@ impl TuiAppState {
         }
     }
 
-    /// Toggles selection in `Unread`/`Secrets`, or requests re-ingestion for pruned dirs.
+    /// Toggles selection in `Unread`/`Secrets`, or requests loading for lazy/pruned dirs.
     pub fn toggle_inspector_selection(&mut self) {
         enum Action {
             ToggleNode(NodeId),
+            LoadLazy(PendingLazyDir),
             ReingestPruned(String),
-            DeferNote,
             RejectNonText,
         }
 
@@ -80,7 +80,13 @@ impl TuiAppState {
             InspectorEntryKind::UnreadDir { node_id, .. }
             | InspectorEntryKind::UnreadFile { node_id, .. }
             | InspectorEntryKind::SecretItem { node_id, .. } => Action::ToggleNode(*node_id),
-            InspectorEntryKind::LazyIgnoredDir { .. } => Action::DeferNote,
+            InspectorEntryKind::LazyIgnoredDir { node_id, .. } => {
+                Action::LoadLazy(PendingLazyDir {
+                    node_id: *node_id,
+                    rel_path: entry.rel_path.clone(),
+                    select_after_load: true,
+                })
+            }
             InspectorEntryKind::DiscardedPrunedDir { .. } => {
                 Action::ReingestPruned(entry.rel_path.clone())
             }
@@ -92,11 +98,11 @@ impl TuiAppState {
                 self.tree.toggle_selection(node_id);
                 self.refresh_metrics();
             }
+            Action::LoadLazy(req) => {
+                self.pending_lazy_dir = Some(req);
+            }
             Action::ReingestPruned(rel_path) => {
                 self.pending_reingest = Some(rel_path);
-            }
-            Action::DeferNote => {
-                self.set_inspector_status("Press Enter to jump to this folder in the tree.");
             }
             Action::RejectNonText => {
                 self.set_inspector_status("Binary or invalid UTF-8 files cannot enter strict XML.");
@@ -148,7 +154,40 @@ impl TuiAppState {
         } else {
             format!("Loaded {rel_path}/ (collapsed & unselected) - check [Unread] or [Esc]")
         };
+        self.refresh_inspector_with_note(note);
+        Some(outcome)
+    }
 
+    /// Populates an existing lazy-ignored directory node and optionally selects or expands it.
+    pub fn apply_lazy_dir_children(
+        &mut self,
+        dir_id: NodeId,
+        rel_path: &str,
+        subtree: DirectoryTree,
+        truncated: bool,
+        select_after_load: bool,
+    ) -> Option<MergeSubtreeOutcome> {
+        let outcome = self.tree.populate_lazy_dir(dir_id, subtree)?;
+        if select_after_load {
+            self.tree.toggle_selection(dir_id);
+        } else {
+            self.tree.toggle_expand(dir_id);
+        }
+        self.refresh_metrics();
+        self.nav.refresh(&self.tree);
+
+        if matches!(self.modal, ActiveModal::Inspector(_)) {
+            let note = if truncated {
+                format!("Loaded {rel_path}/ (truncated at entry cap)")
+            } else {
+                format!("Loaded {rel_path}/")
+            };
+            self.refresh_inspector_with_note(note);
+        }
+        Some(outcome)
+    }
+
+    fn refresh_inspector_with_note(&mut self, note: String) {
         if let ActiveModal::Inspector(ins) = &self.modal {
             let (tab, vh, cursor) = (ins.tab(), ins.viewport_height(), ins.cursor());
             let mut next = InspectorState::new(&self.tree, self.metrics(), tab);
@@ -157,6 +196,5 @@ impl TuiAppState {
             next.set_status_note(note);
             self.modal = ActiveModal::Inspector(next);
         }
-        Some(outcome)
     }
 }

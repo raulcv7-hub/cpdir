@@ -22,14 +22,16 @@ impl DirectoryTree {
         false
     }
 
-    /// Expands `id` (if a directory) and all ancestor directories up to root.
+    /// Expands all loaded ancestors to reveal `id` without fake-expanding a deferred target dir.
     pub fn expand_ancestors(&mut self, id: NodeId) {
         let mut curr = Some(id);
         while let Some(nid) = curr {
             let Some(node) = self.nodes.get_mut(nid.0) else {
                 break;
             };
-            if let NodeKind::Directory(dir) = &mut node.kind {
+            if let NodeKind::Directory(dir) = &mut node.kind
+                && (nid != id || matches!(dir.load_state, DirLoadState::Loaded))
+            {
                 dir.is_expanded = true;
             }
             curr = node.parent;

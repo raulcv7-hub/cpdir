@@ -65,12 +65,14 @@ fn releases_large_unselected_buffers_and_hydrates_on_manual_selection() {
     let huge_id = find_node_id(&scan.tree, "data/huge_52k.json");
     let ignored_id = find_node_id(&scan.tree, "logs/large_ignored.log");
 
+    // Ignored files are never buffered at startup; only the >50k file needs eviction.
+    assert!(!scan.contents.contains_key(&ignored_id));
     let released = release_large_unselected_contents(
         &scan.tree,
         &mut scan.contents,
         INLINE_CONTENT_CACHE_BYTES,
     );
-    assert_eq!(released, 2);
+    assert_eq!(released, 1);
     assert!(scan.contents.contains_key(&main_id));
     assert!(!scan.contents.contains_key(&huge_id));
     assert!(!scan.contents.contains_key(&ignored_id));

@@ -1,7 +1,18 @@
 //! View modes, loading progress, modal states, and exit intents for [`crate::tui::TuiAppState`].
 
-use crate::domain::InspectorTab;
+use crate::domain::{InspectorTab, NodeId};
 use crate::tui::state::inspector::InspectorState;
+
+/// Queued request to enumerate a deferred [`crate::domain::DirLoadState::LazyIgnored`] folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingLazyDir {
+    /// Existing directory node handle inside [`crate::domain::DirectoryTree`].
+    pub node_id: NodeId,
+    /// Forward-slash relative path inside the workspace.
+    pub rel_path: String,
+    /// Whether to select discovered text files immediately after enumeration.
+    pub select_after_load: bool,
+}
 
 /// Active pipeline stage displayed while initializing a workspace without blocking the terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,7 +34,7 @@ pub struct LoadingProgress {
     pub phase: LoadingPhase,
     /// Directories visited so far.
     pub dirs_scanned: usize,
-    /// Dependency/cache/ignored subtrees pruned so far.
+    /// Dependency/cache/ignored subtrees pruned or deferred so far.
     pub pruned_dirs: usize,
     /// Candidate text files queued during discovery.
     pub candidate_files: usize,

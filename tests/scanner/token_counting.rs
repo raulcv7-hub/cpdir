@@ -1,4 +1,4 @@
-//! Real-disk `o200k_base` token rollups, special markers, and >50k threshold tests.
+//! Real-disk `o200k_base` token rollups, special markers, and lazy ignored file tests.
 
 use std::collections::BTreeMap;
 
@@ -12,7 +12,7 @@ use crate::common::workspace::{WorkspaceBuilder, sample_png_bytes};
 use crate::common::xml_validator::parse_strict_xml;
 
 #[test]
-fn corpus_token_rollups_handle_special_markers_and_ignored_folders() {
+fn corpus_token_rollups_handle_special_markers_and_skip_ignored_tokenization() {
     let ws = WorkspaceBuilder::new();
     let gitignore_src = "ignored_dir/\n";
     let main_src = "fn main() {\n    println!(\"hola 🚀\");\n}\n";
@@ -34,11 +34,11 @@ fn corpus_token_rollups_handle_special_markers_and_ignored_folders() {
     let tok_main = counter.count(main_src);
     let tok_parser = counter.count(parser_src);
     let tok_special = counter.count(special_txt);
-    let tok_ignored = counter.count(ignored_txt);
 
     let gitignore_id = find_node_id(&scan.tree, ".gitignore");
     let src_id = find_node_id(&scan.tree, "src");
     let ignored_dir_id = find_node_id(&scan.tree, "ignored_dir");
+    let ignored_file_id = find_node_id(&scan.tree, "ignored_dir/cache.log");
     let special_id = find_node_id(&scan.tree, "notes/special.txt");
 
     let NodeKind::TextFile(gi_file) = &scan.tree.get(gitignore_id).expect("gi").kind else {
@@ -46,16 +46,19 @@ fn corpus_token_rollups_handle_special_markers_and_ignored_folders() {
     };
     assert_eq!(gi_file.token_count(), Some(tok_gitignore));
 
+    let NodeKind::TextFile(ign_file) = &scan.tree.get(ignored_file_id).expect("ign").kind else {
+        panic!("expected text file for ignored_dir/cache.log");
+    };
+    assert_eq!(ign_file.token_count(), None);
+    assert!(!scan.contents.contains_key(&ignored_file_id));
+
     let metrics = scan.tree.compute_metrics();
     assert_eq!(
         metrics.rollups[src_id.index()].selected_tokens,
         tok_main + tok_parser
     );
     assert_eq!(metrics.rollups[ignored_dir_id.index()].selected_tokens, 0);
-    assert_eq!(
-        metrics.rollups[ignored_dir_id.index()].total_tokens,
-        tok_ignored
-    );
+    assert_eq!(metrics.rollups[ignored_dir_id.index()].total_tokens, 0);
     assert_eq!(
         metrics.counts.selected_tokens,
         tok_gitignore + tok_main + tok_parser + tok_special

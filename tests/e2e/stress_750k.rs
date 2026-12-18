@@ -16,7 +16,7 @@ use ratatui::crossterm::event::KeyCode;
 
 use crate::common::git_repo::GitRepoHarness;
 use crate::common::scan_helpers::RecordingClipboard;
-use crate::common::tui_harness::{draw_and_dump, press_key};
+use crate::common::tui_harness::{draw_and_dump, move_cursor_to, press_key};
 use crate::common::workspace::{WorkspaceBuilder, mid_stream_corrupt_utf8_bytes, sample_png_bytes};
 use crate::common::xml_validator::parse_strict_xml;
 
@@ -73,7 +73,16 @@ fn stress_750k_tokens_full_pipeline_tui_reingest_and_strict_xml() {
         state.metrics().counts.selected_tokens
     );
     assert_eq!(state.metrics().counts.active_secret_files, 0);
-    assert_eq!(state.metrics().counts.total_secret_files, 1);
+    // Ignored files such as `cfg/.env` are not read or secret-scanned until selected.
+    assert_eq!(state.metrics().counts.total_secret_files, 0);
+
+    // Selecting `cfg/.env` triggers on-demand secret scan before copying, and deselecting clears it.
+    move_cursor_to(&mut state, "cfg/.env");
+    press_key(&mut state, KeyCode::Char(' '));
+    assert!(session.process_pending_work(&mut state, DEFAULT_RESCAN_MAX_ENTRIES));
+    assert_eq!(state.metrics().counts.active_secret_files, 1);
+    press_key(&mut state, KeyCode::Char(' '));
+    assert_eq!(state.metrics().counts.active_secret_files, 0);
 
     let mut terminal = Terminal::new(TestBackend::new(120, 32)).expect("terminal");
     let screen = draw_and_dump(&mut terminal, &mut state);

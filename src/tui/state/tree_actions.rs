@@ -1,8 +1,8 @@
 //! Tree viewport synchronization, folding, and selection transitions on [`TuiAppState`].
 
-use crate::domain::{DirectoryTree, NodeKind};
+use crate::domain::{DirectoryTree, NodeId, NodeKind};
 use crate::tui::state::app_state::TuiAppState;
-use crate::tui::state::modes::ActiveModal;
+use crate::tui::state::modes::{ActiveModal, PendingLazyDir};
 
 impl TuiAppState {
     /// Synchronizes tree and inspector scroll offsets against current rendered viewport heights.
@@ -13,21 +13,17 @@ impl TuiAppState {
         }
     }
 
-    /// Toggles fold/unfold on the directory under the cursor.
+    /// Toggles fold/unfold on the directory under the cursor, loading deferred folders on demand.
     pub fn toggle_expand_at_cursor(&mut self) {
-        if let Some(row) = self.nav.current_row()
-            && self.tree.toggle_expand(row.node_id)
-        {
-            self.nav.refresh(&self.tree);
+        if let Some(row) = self.nav.current_row() {
+            self.expand_or_toggle_dir(row.node_id);
         }
     }
 
     /// Toggles fold/unfold on the directory at `visible_idx`.
     pub fn toggle_expand_at_index(&mut self, visible_idx: usize) {
-        if let Some(row) = self.nav.row_at(visible_idx)
-            && self.tree.toggle_expand(row.node_id)
-        {
-            self.nav.refresh(&self.tree);
+        if let Some(row) = self.nav.row_at(visible_idx) {
+            self.expand_or_toggle_dir(row.node_id);
         }
     }
 
@@ -37,7 +33,7 @@ impl TuiAppState {
         self.nav.refresh(&self.tree);
     }
 
-    /// Expands every directory across the tree.
+    /// Expands every loaded directory across the tree.
     pub fn expand_all(&mut self) {
         self.tree.expand_all_dirs();
         self.nav.refresh(&self.tree);
@@ -52,7 +48,13 @@ impl TuiAppState {
             return;
         };
         if let NodeKind::Directory(dir) = &node.kind {
-            if !dir.is_expanded {
+            if dir.is_lazy_ignored() {
+                self.pending_lazy_dir = Some(PendingLazyDir {
+                    node_id: row.node_id,
+                    rel_path: node.rel_path.clone(),
+                    select_after_load: false,
+                });
+            } else if !dir.is_expanded {
                 self.tree.toggle_expand(row.node_id);
                 self.nav.refresh(&self.tree);
             } else if !dir.children.is_empty() {
@@ -84,10 +86,22 @@ impl TuiAppState {
 
     /// Toggles selection for the file or subtree under the cursor.
     pub fn toggle_selection_at_cursor(&mut self) {
-        if let Some(row) = self.nav.current_row() {
-            self.tree.toggle_selection(row.node_id);
-            self.refresh_metrics();
+        let Some(row) = self.nav.current_row() else {
+            return;
+        };
+        if let Some(node) = self.tree.get(row.node_id)
+            && let NodeKind::Directory(dir) = &node.kind
+            && dir.is_lazy_ignored()
+        {
+            self.pending_lazy_dir = Some(PendingLazyDir {
+                node_id: row.node_id,
+                rel_path: node.rel_path.clone(),
+                select_after_load: true,
+            });
+            return;
         }
+        self.tree.toggle_selection(row.node_id);
+        self.refresh_metrics();
     }
 
     /// Toggles between deselecting all files (when at clean defaults) and restoring safe defaults.
@@ -116,5 +130,22 @@ impl TuiAppState {
         self.tree.unselect_secret_files();
         self.refresh_metrics();
         self.modal = ActiveModal::None;
+    }
+
+    fn expand_or_toggle_dir(&mut self, id: NodeId) {
+        if let Some(node) = self.tree.get(id)
+            && let NodeKind::Directory(dir) = &node.kind
+            && dir.is_lazy_ignored()
+        {
+            self.pending_lazy_dir = Some(PendingLazyDir {
+                node_id: id,
+                rel_path: node.rel_path.clone(),
+                select_after_load: false,
+            });
+            return;
+        }
+        if self.tree.toggle_expand(id) {
+            self.nav.refresh(&self.tree);
+        }
     }
 }

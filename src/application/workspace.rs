@@ -9,12 +9,18 @@ use crate::application::analyze::{
 use crate::application::error::{AppError, RunOutcome};
 use crate::application::export::{ExportRequest, export_tree_to_clipboard};
 use crate::application::ingest::{StreamingIngestOutput, scan_and_ingest_streaming};
-use crate::application::reingest::{apply_reingested_contents, auto_reingest_saved_pruned_dirs};
+use crate::application::reingest::{
+    apply_reingested_contents, auto_load_saved_lazy_dirs, auto_reingest_saved_pruned_dirs,
+    ingest_selected_uncounted,
+};
 use crate::config::limits::INLINE_CONTENT_CACHE_BYTES;
 use crate::domain::{GitContextSnapshot, NodeId};
 use crate::git::{GitContextConfig, extract_git_context};
 use crate::output::{ClipboardWriter, render_git_context_xml};
-use crate::scanner::{ScanConfig, ScanError, release_large_unselected_contents, rescan_pruned_dir};
+use crate::scanner::{
+    ScanConfig, ScanError, release_large_unselected_contents, rescan_pruned_dir,
+    scan_lazy_ignored_dir,
+};
 use crate::state::{MemoryStore, resolve_display_abs_path};
 use crate::tokens::TokenCounter;
 use crate::tui::{AppExitAction, LoadingProgress, TuiAppState};
@@ -91,7 +97,15 @@ impl WorkspaceSession {
                 &mut loaded.contents,
                 &mut loaded.xml_file_deltas,
             );
+            auto_load_saved_lazy_dirs(target_dir, &scan_config, &prev.overrides, &mut loaded.tree);
             loaded.tree.apply_overrides(&prev.overrides);
+            let _ = ingest_selected_uncounted(
+                target_dir,
+                scan_config.max_file_bytes,
+                &mut loaded.tree,
+                &mut loaded.contents,
+                &mut loaded.xml_file_deltas,
+            );
             let _ = release_large_unselected_contents(
                 &loaded.tree,
                 &mut loaded.contents,
@@ -161,6 +175,54 @@ impl WorkspaceSession {
     #[must_use]
     pub const fn git_snapshot(&self) -> Option<&GitContextSnapshot> {
         self.git_snapshot.as_ref()
+    }
+
+    /// Executes any pending pruned-directory re-scan, lazy folder load, or on-demand file
+    /// ingestion requested by the UI, returning `true` when any work ran.
+    pub fn process_pending_work(&mut self, state: &mut TuiAppState, max_entries: usize) -> bool {
+        let mut did_work = self.reingest_pending(state, max_entries);
+
+        if let Some(req) = state.take_pending_lazy_dir() {
+            did_work = true;
+            match scan_lazy_ignored_dir(
+                &self.target_dir,
+                &req.rel_path,
+                &self.scan_config,
+                max_entries,
+                false,
+            ) {
+                Ok(sub) => {
+                    let _ = state.apply_lazy_dir_children(
+                        req.node_id,
+                        &req.rel_path,
+                        sub.tree,
+                        sub.truncated,
+                        req.select_after_load,
+                    );
+                }
+                Err(err) => {
+                    state.set_inspector_status(format!("Failed to scan {}/: {err}", req.rel_path));
+                }
+            }
+        }
+
+        if state.has_uncounted_selected_files() {
+            did_work = true;
+            let warn = ingest_selected_uncounted(
+                &self.target_dir,
+                self.scan_config.max_file_bytes,
+                state.tree_mut(),
+                &mut self.contents,
+                &mut self.xml_file_deltas,
+            );
+            state.sync_after_tree_hydration();
+            if let Some(msg) = warn {
+                state.set_inspector_status(msg);
+            }
+            self.refresh_xml_overhead(state);
+        }
+
+        did_work
     }
 
     /// Executes any pending pruned-directory re-scan requested by the Inspector, returning `true`
