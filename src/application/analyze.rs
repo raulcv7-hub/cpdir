@@ -140,7 +140,7 @@ pub(super) fn build_initial_tui_state(
     let mut state = TuiAppState::new(tree, git_snapshot.is_some());
     if let Some(snap) = git_snapshot {
         let summary = build_git_context_summary(snap);
-        state.attach_git_summary(summary, saved_git_mode_from_state(saved));
+        state.attach_git_snapshot_data(snap.clone(), summary, saved_git_mode_from_state(saved));
     }
     state
 }

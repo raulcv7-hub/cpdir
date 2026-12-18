@@ -1,4 +1,4 @@
-//! Unified inspector tab cycling, in-place toggles, jump-to-tree, and Bidi sanitization tests.
+//! Panel tab cycling, in-place toggles, jump-to-tree, and Bidi sanitization tests.
 
 use cpdir::domain::{DirectoryTree, InspectorTab, NaturalSelection, TextFileData, TextFileState};
 use cpdir::tui::{TuiAppState, UiMode};
@@ -38,18 +38,19 @@ fn tui_unified_inspector_tabs_toggle_and_jump_to_collapsed_folder() {
     assert!(disc_view.contains("[PRUNED]"));
     assert!(disc_view.contains("[BIN]"));
     assert!(disc_view.contains("[UTF8]"));
+    assert!(!disc_view.contains("Git ("));
 
     press_key(&mut state, KeyCode::Char('n'));
     let unread_view = draw_and_dump(&mut terminal, &mut state);
-    assert!(unread_view.contains("Unread (2)"));
+    assert!(unread_view.contains("Excluded (2)"));
     assert!(unread_view.contains("[DIR] logs/ (2 files"));
 
-    // Toggle entire ignored `logs/` folder ON straight from the Unread inspector via Space.
+    // Toggle entire ignored `logs/` folder ON straight from the Excluded panel via Space.
     press_key(&mut state, KeyCode::Char(' '));
     assert_eq!(state.metrics().counts.read_files, 4);
     assert_eq!(state.metrics().counts.unread_files, 0);
 
-    // Move to `logs/trace.log` inside Unread and press Enter -> expands `logs/` and jumps cursor.
+    // Move to `logs/trace.log` inside Excluded and press Enter -> expands `logs/` and jumps cursor.
     press_key(&mut state, KeyCode::Down);
     press_key(&mut state, KeyCode::Down);
     press_key(&mut state, KeyCode::Enter);

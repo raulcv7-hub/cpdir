@@ -4,7 +4,8 @@ use std::collections::VecDeque;
 
 use crate::config::limits::MASSIVE_CONTEXT_WARN_THRESHOLD;
 use crate::domain::{
-    DirectoryTree, GitHistoryMode, NodeKind, SelectionSnapshot, TreeMetrics, VisibleRow,
+    DirectoryTree, GitContextSnapshot, GitHistoryMode, NodeKind, SelectionSnapshot, TreeMetrics,
+    VisibleRow,
 };
 use crate::tui::state::context_tokens::{ContextTokenState, GitContextSummary};
 use crate::tui::state::inspector::InspectorState;
@@ -100,7 +101,7 @@ impl TuiAppState {
         self.nav.scroll_offset()
     }
 
-    /// Returns the active [`InspectorState`] if the inspector modal is open.
+    /// Returns the active [`InspectorState`] if a panel view is open.
     #[must_use]
     pub const fn inspector(&self) -> Option<&InspectorState> {
         match &self.modal {
@@ -152,6 +153,17 @@ impl TuiAppState {
         self.context.attach_git_summary(summary, saved_mode);
     }
 
+    /// Attaches full Git snapshot preview data alongside precomputed token summary.
+    pub fn attach_git_snapshot_data(
+        &mut self,
+        snapshot: GitContextSnapshot,
+        summary: GitContextSummary,
+        saved_mode: Option<GitHistoryMode>,
+    ) {
+        self.context
+            .attach_git_snapshot_data(snapshot, summary, saved_mode);
+    }
+
     /// Returns the active Git history depth profile (`Off` outside Git repositories).
     #[must_use]
     pub const fn git_history_mode(&self) -> GitHistoryMode {
@@ -162,6 +174,12 @@ impl TuiAppState {
     #[must_use]
     pub const fn git_summary(&self) -> Option<&GitContextSummary> {
         self.context.git_summary()
+    }
+
+    /// Returns the attached Git snapshot preview when available.
+    #[must_use]
+    pub fn git_snapshot(&self) -> Option<&GitContextSnapshot> {
+        self.context.git_snapshot()
     }
 
     /// Returns `true` when `<git_context>` will be included in the copied XML.
@@ -225,7 +243,7 @@ impl TuiAppState {
         self.context.cycle_git_history_mode();
     }
 
-    /// Returns the current UI mode (main tree or active modal).
+    /// Returns the current UI mode (main tree or active overlay/modal).
     #[must_use]
     pub const fn mode(&self) -> UiMode {
         self.modal.to_ui_mode()
@@ -275,7 +293,7 @@ impl TuiAppState {
         };
     }
 
-    /// Returns from any modal dialog back to the main tree view.
+    /// Returns from any modal dialog or panel view back to the main tree view.
     pub fn close_modal(&mut self) {
         self.modal = ActiveModal::None;
     }

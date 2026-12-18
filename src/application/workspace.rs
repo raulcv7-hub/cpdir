@@ -141,7 +141,7 @@ impl WorkspaceSession {
             return;
         };
         let summary = build_git_context_summary(&snap);
-        state.attach_git_summary(summary, self.saved_git_mode);
+        state.attach_git_snapshot_data(snap.clone(), summary, self.saved_git_mode);
         self.git_snapshot = Some(snap);
     }
 
@@ -222,8 +222,7 @@ impl WorkspaceSession {
         did_work
     }
 
-    /// Executes any pending pruned-directory re-scan requested by the Inspector, returning `true`
-    /// when a request was processed.
+    /// Executes any pending pruned-directory re-scan requested by the panel view.
     pub fn reingest_pending(&mut self, state: &mut TuiAppState, max_entries: usize) -> bool {
         let Some(rel_path) = state.take_pending_reingest() else {
             return false;

@@ -49,7 +49,7 @@ fn tui_tree_workflow_verifies_colors_undo_folding_release_guard_and_final_xml() 
     assert!(!initial.contains("[g] Git"));
     assert!(!initial.contains("Path:"));
     assert!(initial.contains("Read: 3"));
-    assert!(initial.contains("Unread: 2"));
+    assert!(initial.contains("Excluded: 2"));
     assert!(initial.contains("Discarded: 2"));
     assert!(!initial.contains("secret.log"));
     assert_eq!(

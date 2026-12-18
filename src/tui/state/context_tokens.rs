@@ -1,7 +1,7 @@
-//! Encapsulated Git context modes and token accounting state for [`crate::tui::TuiAppState`].
+//! Encapsulated Git context modes, snapshot preview, and token accounting for `TuiAppState`.
 
 use crate::config::limits::DEFAULT_GIT_RECENT_COMMIT_PRESET;
-use crate::domain::GitHistoryMode;
+use crate::domain::{GitContextSnapshot, GitHistoryMode};
 
 /// Compact Git metadata and precomputed token weights used by the TUI without touching `git`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -27,6 +27,7 @@ enum GitContextStatus {
     Ready {
         mode: GitHistoryMode,
         summary: GitContextSummary,
+        snapshot: Option<Box<GitContextSnapshot>>,
     },
 }
 
@@ -42,6 +43,7 @@ impl ContextTokenState {
             GitContextStatus::Ready {
                 mode: GitHistoryMode::Full,
                 summary: GitContextSummary::default(),
+                snapshot: None,
             }
         } else {
             GitContextStatus::Unavailable
@@ -76,6 +78,20 @@ impl ContextTokenState {
         self.git = GitContextStatus::Ready {
             mode: saved_mode.unwrap_or(GitHistoryMode::Full),
             summary,
+            snapshot: None,
+        };
+    }
+
+    pub(super) fn attach_git_snapshot_data(
+        &mut self,
+        snapshot: GitContextSnapshot,
+        summary: GitContextSummary,
+        saved_mode: Option<GitHistoryMode>,
+    ) {
+        self.git = GitContextStatus::Ready {
+            mode: saved_mode.unwrap_or(GitHistoryMode::Full),
+            summary,
+            snapshot: Some(Box::new(snapshot)),
         };
     }
 
@@ -90,6 +106,16 @@ impl ContextTokenState {
         match &self.git {
             GitContextStatus::Ready { summary, .. } => Some(summary),
             GitContextStatus::Unavailable | GitContextStatus::Pending => None,
+        }
+    }
+
+    pub(super) fn git_snapshot(&self) -> Option<&GitContextSnapshot> {
+        match &self.git {
+            GitContextStatus::Ready {
+                snapshot: Some(snap),
+                ..
+            } => Some(snap.as_ref()),
+            _ => None,
         }
     }
 
@@ -112,10 +138,12 @@ impl ContextTokenState {
             GitContextStatus::Ready {
                 mode: GitHistoryMode::Full,
                 summary,
+                ..
             } => summary.tokens_full,
             GitContextStatus::Ready {
                 mode: GitHistoryMode::Recent50,
                 summary,
+                ..
             } => summary.tokens_recent_50,
             GitContextStatus::Ready {
                 mode: GitHistoryMode::Off,
@@ -171,7 +199,7 @@ impl ContextTokenState {
     }
 
     pub(super) fn cycle_git_history_mode(&mut self) {
-        if let GitContextStatus::Ready { mode, summary } = &mut self.git {
+        if let GitContextStatus::Ready { mode, summary, .. } = &mut self.git {
             let has_over_50 = summary.commit_count > DEFAULT_GIT_RECENT_COMMIT_PRESET;
             *mode = match (*mode, has_over_50) {
                 (GitHistoryMode::Full, true) => GitHistoryMode::Recent50,

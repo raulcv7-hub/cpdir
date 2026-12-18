@@ -6,7 +6,7 @@ use crate::domain::node::{DirLoadState, NodeId, NodeKind};
 use crate::domain::tree::DirectoryTree;
 
 impl DirectoryTree {
-    /// Collects inspector entries for `tab` using precomputed `metrics`.
+    /// Collects panel entries for `tab` using precomputed `metrics`.
     #[must_use]
     pub fn inspector_entries(
         &self,
@@ -17,6 +17,7 @@ impl DirectoryTree {
             InspectorTab::Unread => collect_unread_entries(self, metrics),
             InspectorTab::Discarded => collect_discarded_entries(self),
             InspectorTab::Secrets => collect_secret_entries(self),
+            InspectorTab::Git => Vec::new(),
         }
     }
 }

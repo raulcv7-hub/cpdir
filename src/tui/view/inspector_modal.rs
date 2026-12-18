@@ -1,4 +1,4 @@
-//! Main frame, list body, status line, and scrollbar rendering for the unified inspector modal.
+//! Full-body panel renderer for `Excluded`, `Discarded`, `Secrets`, and `Git` views.
 
 use ratatui::Frame;
 use ratatui::layout::{Margin, Rect};
@@ -11,6 +11,7 @@ use ratatui::widgets::{
 use crate::domain::InspectorTab;
 use crate::tui::input::layout::{TuiViewportAreas, inspector_sections};
 use crate::tui::state::TuiAppState;
+use crate::tui::view::git_panel::render_git_panel;
 use crate::tui::view::inspector_row::build_inspector_entry_line;
 use crate::tui::view::inspector_tabs::{compute_visible_window, render_tab_header, tab_name};
 use crate::tui::view::theme::sanitize_tui_label;
@@ -33,11 +34,16 @@ pub(super) fn render_inspector_modal(
     frame.render_widget(Clear, sections.popup);
     let block = Block::default()
         .borders(Borders::ALL)
-        .title(" Inspector - [Tab] Switch  [Space] Toggle/Load  [Enter] Jump  [Esc] Close ")
+        .title(" Panel - [Tab] Switch  [Space] Toggle/Load  [Enter] Jump  [Esc] Tree ")
         .style(Style::new().bg(Color::Rgb(24, 28, 38)));
     frame.render_widget(block, sections.popup);
 
     let counts = state.metrics().counts;
+    let git_branch = if state.has_git_context() {
+        Some(state.git_summary().map_or("", |s| s.branch.as_str()))
+    } else {
+        None
+    };
     let tab_rects = render_tab_header(
         frame,
         sections.tabs,
@@ -45,11 +51,20 @@ pub(super) fn render_inspector_modal(
         counts.unread_files,
         counts.discarded_items,
         counts.total_secret_files,
+        git_branch,
     );
 
     layout.inspector_tabs = sections.tabs;
-    layout.inspector_tab_rects = tab_rects;
+    layout.inspector_tree_tab_rect = tab_rects.tree_rect;
+    layout.inspector_tab_rects = tab_rects.panel_rects;
+    layout.inspector_git_tab_rect = tab_rects.git_rect;
     layout.inspector_body = sections.body;
+
+    if tab == InspectorTab::Git {
+        render_git_panel(frame, sections.body, state, layout);
+        render_status_note(frame, sections.status, ins.status_note());
+        return;
+    }
 
     let entries = ins.entries();
     let total = entries.len();
@@ -76,17 +91,7 @@ pub(super) fn render_inspector_modal(
     };
 
     frame.render_widget(Paragraph::new(lines), sections.body);
-
-    if let Some(note) = ins.status_note() {
-        let clean_note = sanitize_tui_label(note);
-        let status_line = Line::styled(
-            format!(" {clean_note}"),
-            Style::new()
-                .fg(Color::Rgb(110, 210, 255))
-                .add_modifier(Modifier::BOLD),
-        );
-        frame.render_widget(Paragraph::new(status_line), sections.status);
-    }
+    render_status_note(frame, sections.status, ins.status_note());
 
     if total > viewport_h && viewport_h > 0 && sections.popup.height >= 7 {
         let max_scroll = total.saturating_sub(viewport_h);
@@ -103,5 +108,18 @@ pub(super) fn render_inspector_modal(
             }),
             &mut sb_state,
         );
+    }
+}
+
+fn render_status_note(frame: &mut Frame<'_>, area: Rect, note: Option<&str>) {
+    if let Some(text) = note {
+        let clean_note = sanitize_tui_label(text);
+        let status_line = Line::styled(
+            format!(" {clean_note}"),
+            Style::new()
+                .fg(Color::Rgb(110, 210, 255))
+                .add_modifier(Modifier::BOLD),
+        );
+        frame.render_widget(Paragraph::new(status_line), area);
     }
 }

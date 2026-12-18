@@ -1,4 +1,4 @@
-//! On-demand pruned directory re-ingestion from the `Discarded` inspector tab.
+//! On-demand pruned directory re-ingestion from the `Discarded` panel tab.
 
 use cpdir::application::analyze_tree_contents;
 use cpdir::domain::InspectorTab;
@@ -69,7 +69,7 @@ fn tui_discarded_tab_reingests_pruned_dir_collapsed_and_unselected() {
     state.apply_reingested_dir(&vendor_rel, vendor_sub.tree, vendor_sub.truncated);
     assert!(draw_and_dump(&mut terminal, &mut state).contains("truncated at entry cap"));
 
-    // Close modal and verify `[a]` All/None never pulls unselected pruned files in.
+    // Close panel and verify `[a]` All/None never pulls unselected pruned files in.
     press_key(&mut state, KeyCode::Esc);
     press_key(&mut state, KeyCode::Char('a'));
     assert_eq!(state.metrics().counts.read_files, 0);

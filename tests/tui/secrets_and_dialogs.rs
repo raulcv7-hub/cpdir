@@ -130,7 +130,7 @@ fn tui_help_modal_unselect_loading_view_and_empty_copy_guard() {
     press_key(&mut state, KeyCode::Char('?'));
     assert_eq!(state.mode(), UiMode::Help);
     let help = draw_and_dump(&mut terminal, &mut state);
-    assert!(help.contains("Help - Press Esc or ? to close"));
+    assert!(help.contains("Help - Press Esc, ?, or click to close"));
     assert!(help.contains("a / u"));
     assert!(help.contains("Secret[!]"));
 

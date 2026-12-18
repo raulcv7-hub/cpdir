@@ -1,4 +1,4 @@
-//! Main tree viewport renderer uniting adaptive chrome, scrollable list, and scrollbar.
+//! Main tree viewport renderer uniting 1-line clickable chrome, scrollable list, and scrollbar.
 
 use ratatui::Frame;
 use ratatui::layout::{Margin, Rect};
@@ -13,24 +13,25 @@ use crate::tui::state::TuiAppState;
 use crate::tui::view::tree_chrome::{render_footer, render_header};
 use crate::tui::view::tree_row::build_tree_row_line;
 
-/// Renders the responsive header summary, scrollable tree, and key legend without retaining hit-boxes.
+/// Renders the 1-line header summary, scrollable tree, and key bar without retaining hit-boxes.
 pub fn render_tree_view(frame: &mut Frame<'_>, area: Rect, state: &TuiAppState) {
     render_tree_view_with_layout(frame, area, state, &mut TuiViewportAreas::default());
 }
 
-/// Renders the responsive header summary, scrollable tree, and key legend, recording `layout`.
+/// Renders the 1-line header summary, scrollable tree, and key bar, recording `layout`.
 pub fn render_tree_view_with_layout(
     frame: &mut Frame<'_>,
     area: Rect,
     state: &TuiAppState,
     layout: &mut TuiViewportAreas,
 ) {
+    layout.clear_frame_controls();
     let chunks = tree_screen_chunks(area);
     layout.tree_body = chunks[1];
 
-    render_header(frame, chunks[0], state);
+    render_header(frame, chunks[0], state, layout);
     render_tree_body(frame, chunks[1], state);
-    render_footer(frame, chunks[2], state);
+    render_footer(frame, chunks[2], state, layout);
 }
 
 fn render_tree_body(frame: &mut Frame<'_>, area: Rect, state: &TuiAppState) {

@@ -1,9 +1,11 @@
-//! Mouse event dispatcher for wheel scrolling, row selection, and tab clicks.
+//! Mouse event dispatcher for wheel scrolling, chrome buttons, tabs, rows, and dialogs.
 
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 
 use crate::domain::{InspectorTab, NodeKind};
-use crate::tui::input::layout::TuiViewportAreas;
+use crate::tui::input::layout::{
+    DialogButtonAction, FooterButtonAction, HeaderChipAction, TuiViewportAreas, rect_contains,
+};
 use crate::tui::state::{TuiAppState, UiMode};
 
 /// Applies a mouse event to [`TuiAppState`] using `layout`, returning `true` when redraw is needed.
@@ -51,16 +53,108 @@ fn handle_mouse_left_click(
     row: u16,
 ) -> bool {
     match state.mode() {
-        UiMode::Tree => handle_tree_click(state, layout, col, row),
-        UiMode::Inspector { .. } => handle_inspector_click(state, layout, col, row),
+        UiMode::Tree => {
+            handle_header_click(state, layout, col, row)
+                || handle_footer_click(state, layout, col, row)
+                || handle_tree_click(state, layout, col, row)
+        }
+        UiMode::Inspector { .. } => {
+            handle_header_click(state, layout, col, row)
+                || handle_footer_click(state, layout, col, row)
+                || handle_inspector_click(state, layout, col, row)
+        }
         UiMode::Help => {
             state.close_modal();
             true
         }
         UiMode::ConfirmEmptyCopy
         | UiMode::ConfirmMassive { .. }
-        | UiMode::ConfirmSecrets { .. } => false,
+        | UiMode::ConfirmSecrets { .. } => handle_dialog_click(state, layout, col, row),
     }
+}
+
+fn handle_header_click(
+    state: &mut TuiAppState,
+    layout: &TuiViewportAreas,
+    col: u16,
+    row: u16,
+) -> bool {
+    for &(rect, action) in &layout.header_chips {
+        if rect_contains(rect, col, row) {
+            match action {
+                HeaderChipAction::Excluded => state.open_inspector_tab(InspectorTab::Unread),
+                HeaderChipAction::Discarded => state.open_inspector_tab(InspectorTab::Discarded),
+                HeaderChipAction::Secrets => state.open_inspector_tab(InspectorTab::Secrets),
+                HeaderChipAction::Git => state.open_inspector_tab(InspectorTab::Git),
+            }
+            return true;
+        }
+    }
+    false
+}
+
+fn handle_footer_click(
+    state: &mut TuiAppState,
+    layout: &TuiViewportAreas,
+    col: u16,
+    row: u16,
+) -> bool {
+    for &(rect, action) in &layout.footer_buttons {
+        if rect_contains(rect, col, row) {
+            match action {
+                FooterButtonAction::Copy => state.request_copy(),
+                FooterButtonAction::ToggleSel => {
+                    if state.inspector().is_some() {
+                        state.toggle_inspector_selection();
+                    } else {
+                        state.toggle_selection_at_cursor();
+                    }
+                }
+                FooterButtonAction::Undo => {
+                    let _ = state.undo_selection();
+                }
+                FooterButtonAction::Fold => {
+                    if state.inspector().is_some() {
+                        state.cycle_inspector_tab(true);
+                    } else {
+                        state.toggle_expand_at_cursor();
+                    }
+                }
+                FooterButtonAction::ToggleAll => state.toggle_all_selection(),
+                FooterButtonAction::OpenExcluded => state.open_inspector_tab(InspectorTab::Unread),
+                FooterButtonAction::CycleGit => state.cycle_git_history_mode(),
+                FooterButtonAction::Help => state.toggle_help(),
+                FooterButtonAction::Quit => {
+                    if state.inspector().is_some() {
+                        state.close_modal();
+                    } else {
+                        state.cancel_exit();
+                    }
+                }
+            }
+            return true;
+        }
+    }
+    false
+}
+
+fn handle_dialog_click(
+    state: &mut TuiAppState,
+    layout: &TuiViewportAreas,
+    col: u16,
+    row: u16,
+) -> bool {
+    for &(rect, action) in &layout.dialog_buttons {
+        if rect_contains(rect, col, row) {
+            match action {
+                DialogButtonAction::ConfirmCopy => state.confirm_copy_anyway(),
+                DialogButtonAction::ExcludeSecrets => state.exclude_active_secret_files(),
+                DialogButtonAction::Cancel => state.close_modal(),
+            }
+            return true;
+        }
+    }
+    false
 }
 
 fn handle_tree_click(
@@ -108,29 +202,41 @@ fn handle_inspector_click(
     col: u16,
     row: u16,
 ) -> bool {
+    if rect_contains(layout.inspector_tree_tab_rect, col, row) {
+        state.close_modal();
+        return true;
+    }
     let tabs = [
         InspectorTab::Unread,
         InspectorTab::Discarded,
         InspectorTab::Secrets,
     ];
     for (rect, tab) in layout.inspector_tab_rects.into_iter().zip(tabs) {
-        if rect.width > 0
-            && row == rect.y
-            && col >= rect.x
-            && col < rect.x.saturating_add(rect.width)
-        {
+        if rect_contains(rect, col, row) {
             state.open_inspector_tab(tab);
             return true;
         }
     }
+    if rect_contains(layout.inspector_git_tab_rect, col, row) {
+        state.open_inspector_tab(InspectorTab::Git);
+        return true;
+    }
 
-    let body_area = layout.inspector_body;
-    if col >= body_area.x
-        && col < body_area.x.saturating_add(body_area.width)
-        && row >= body_area.y
-        && row < body_area.y.saturating_add(body_area.height)
+    if state
+        .inspector()
+        .is_some_and(|ins| ins.tab() == InspectorTab::Git)
     {
-        let offset = usize::from(row - body_area.y);
+        for &(rect, mode) in &layout.git_mode_rects {
+            if rect_contains(rect, col, row) {
+                state.set_git_history_mode(mode);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    if rect_contains(layout.inspector_body, col, row) {
+        let offset = usize::from(row - layout.inspector_body.y);
         let Some(ins) = state.inspector() else {
             return false;
         };

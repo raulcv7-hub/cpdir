@@ -1,4 +1,4 @@
-//! Inspector modal navigation, toggling, jump-to-tree, and re-ingest transitions on [`TuiAppState`].
+//! Panel view navigation, toggling, jump-to-tree, and re-ingest transitions on [`TuiAppState`].
 
 use crate::domain::{
     DirectoryTree, InspectorEntry, InspectorEntryKind, InspectorTab, MergeSubtreeOutcome, NodeId,
@@ -8,8 +8,11 @@ use crate::tui::state::inspector::InspectorState;
 use crate::tui::state::modes::{ActiveModal, PendingLazyDir};
 
 impl TuiAppState {
-    /// Opens the unified inspector modal directly on `tab`.
+    /// Opens the full-body panel view directly on `tab`, ignoring `Git` outside repositories.
     pub fn open_inspector_tab(&mut self, tab: InspectorTab) {
+        if tab == InspectorTab::Git && !self.has_git_context() {
+            return;
+        }
         let prev_vh = match &self.modal {
             ActiveModal::Inspector(ins) => ins.viewport_height(),
             _ => 14,
@@ -19,49 +22,50 @@ impl TuiAppState {
         self.modal = ActiveModal::Inspector(next);
     }
 
-    /// Cycles the active inspector tab forward (`forward = true`) or backward.
+    /// Cycles the active panel tab forward or backward, hiding `Git` outside repositories.
     pub fn cycle_inspector_tab(&mut self, forward: bool) {
         let ActiveModal::Inspector(ins) = &self.modal else {
             return;
         };
+        let has_git = self.has_git_context();
         let current = ins.tab();
         let next = if forward {
-            current.next()
+            current.next_for(has_git)
         } else {
-            current.prev()
+            current.prev_for(has_git)
         };
         self.open_inspector_tab(next);
     }
 
-    /// Sets the highlighted entry index inside the active inspector modal.
+    /// Sets the highlighted entry index inside the active panel view.
     pub fn set_inspector_cursor(&mut self, cursor: usize) {
         if let ActiveModal::Inspector(ins) = &mut self.modal {
             ins.set_cursor(cursor);
         }
     }
 
-    /// Moves the active inspector cursor by `delta` rows (`isize`).
+    /// Moves the active panel cursor or scroll offset by `delta` rows (`isize`).
     pub fn scroll_inspector(&mut self, delta: isize) {
         if let ActiveModal::Inspector(ins) = &mut self.modal {
             ins.move_cursor(delta);
         }
     }
 
-    /// Jumps the inspector cursor to the first item.
+    /// Jumps the panel cursor to the first item.
     pub const fn inspector_home(&mut self) {
         if let ActiveModal::Inspector(ins) = &mut self.modal {
             ins.move_home();
         }
     }
 
-    /// Jumps the inspector cursor to the last item.
+    /// Jumps the panel cursor to the last item.
     pub fn inspector_end(&mut self) {
         if let ActiveModal::Inspector(ins) = &mut self.modal {
             ins.move_end();
         }
     }
 
-    /// Toggles selection in `Unread`/`Secrets`, or requests loading for lazy/pruned dirs.
+    /// Toggles selection in `Excluded`/`Secrets`, cycles Git mode on `Git`, or loads lazy dirs.
     pub fn toggle_inspector_selection(&mut self) {
         enum Action {
             ToggleNode(NodeId),
@@ -73,6 +77,10 @@ impl TuiAppState {
         let ActiveModal::Inspector(ins) = &self.modal else {
             return;
         };
+        if ins.tab() == InspectorTab::Git {
+            self.cycle_git_history_mode();
+            return;
+        }
         let Some(entry) = ins.selected_entry() else {
             return;
         };
@@ -111,11 +119,15 @@ impl TuiAppState {
         }
     }
 
-    /// Expands ancestors, moves the tree cursor to the inspected node, and closes the modal.
+    /// Expands ancestors, moves the tree cursor to the selected entry, and returns to `Tree`.
     pub fn jump_to_inspector_entry(&mut self) {
         let ActiveModal::Inspector(ins) = &self.modal else {
             return;
         };
+        if ins.tab() == InspectorTab::Git {
+            self.modal = ActiveModal::None;
+            return;
+        }
         let Some(node_id) = ins.selected_entry().and_then(InspectorEntry::node_id) else {
             return;
         };
@@ -130,7 +142,7 @@ impl TuiAppState {
         self.pending_reingest.take()
     }
 
-    /// Sets an informational status message inside the active inspector modal.
+    /// Sets an informational status message inside the active panel view.
     pub fn set_inspector_status(&mut self, note: impl Into<String>) {
         if let ActiveModal::Inspector(ins) = &mut self.modal {
             ins.set_status_note(note);
@@ -150,10 +162,10 @@ impl TuiAppState {
 
         let note = if truncated {
             format!(
-                "Loaded {rel_path}/ (collapsed, unselected; truncated at entry cap) - check [Unread] or [Esc]"
+                "Loaded {rel_path}/ (collapsed, unselected; truncated at entry cap) - check [Excluded] or [Esc]"
             )
         } else {
-            format!("Loaded {rel_path}/ (collapsed & unselected) - check [Unread] or [Esc]")
+            format!("Loaded {rel_path}/ (collapsed & unselected) - check [Excluded] or [Esc]")
         };
         self.refresh_inspector_with_note(note);
         Some(outcome)

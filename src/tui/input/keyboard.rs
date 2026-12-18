@@ -52,8 +52,11 @@ fn handle_tree_key(state: &mut TuiAppState, code: KeyCode) {
         KeyCode::Char(' ') => state.toggle_selection_at_cursor(),
         KeyCode::Char('a' | 'A') => state.toggle_all_selection(),
         KeyCode::Char('u' | 'U') => state.unselect_all(),
-        KeyCode::Char('g' | 'G') => state.cycle_git_history_mode(),
-        KeyCode::Char('i' | 'I' | 'n' | 'N') => state.open_inspector_tab(InspectorTab::Unread),
+        KeyCode::Char('g') => state.cycle_git_history_mode(),
+        KeyCode::Char('G') => state.open_inspector_tab(InspectorTab::Git),
+        KeyCode::Char('o' | 'O' | 'i' | 'I' | 'n' | 'N') => {
+            state.open_inspector_tab(InspectorTab::Unread);
+        }
         KeyCode::Char('d' | 'D') => state.open_inspector_tab(InspectorTab::Discarded),
         KeyCode::Char('s' | 'S') => state.open_inspector_tab(InspectorTab::Secrets),
         KeyCode::Char('?') => state.toggle_help(),
@@ -77,12 +80,14 @@ fn handle_inspector_key(state: &mut TuiAppState, code: KeyCode) {
         KeyCode::BackTab | KeyCode::Left | KeyCode::Char('h' | 'H') => {
             state.cycle_inspector_tab(false);
         }
-        KeyCode::Char('n' | 'N') => state.open_inspector_tab(InspectorTab::Unread),
+        KeyCode::Char('t' | 'T' | 'q' | 'Q') | KeyCode::Esc => state.close_modal(),
+        KeyCode::Char('o' | 'O' | 'n' | 'N') => state.open_inspector_tab(InspectorTab::Unread),
         KeyCode::Char('d' | 'D') => state.open_inspector_tab(InspectorTab::Discarded),
         KeyCode::Char('s' | 'S') => state.open_inspector_tab(InspectorTab::Secrets),
+        KeyCode::Char('g') => state.cycle_git_history_mode(),
+        KeyCode::Char('G') => state.open_inspector_tab(InspectorTab::Git),
         KeyCode::Char(' ') => state.toggle_inspector_selection(),
         KeyCode::Enter => state.jump_to_inspector_entry(),
-        KeyCode::Esc | KeyCode::Char('q' | 'Q') => state.close_modal(),
         _ => {}
     }
 }

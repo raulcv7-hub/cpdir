@@ -1,4 +1,4 @@
-//! Inspector tab and entry models shared across domain queries and UI rendering.
+//! Panel tab and entry models shared across domain queries and UI rendering.
 
 use crate::domain::findings::SecretRuleKind;
 use crate::domain::node::{FileTokens, NodeId};
@@ -6,36 +6,52 @@ use crate::domain::selection::{
     FileDiscardReason, NaturalExclusion, PrunedDirReason, UnselectedReason,
 };
 
-/// Active tab inside the unified inspector view.
+/// Active tab inside the full-body panel view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InspectorTab {
-    /// Readable text files and folders currently unselected.
+    /// Readable text files and folders currently excluded from output.
     Unread,
     /// Pruned dependency/VCS directories and discarded binary/corrupt/oversized files.
     Discarded,
     /// Files and lines flagged by the local heuristic secret scanner.
     Secrets,
+    /// Repository branch, working tree, commits, tags, and history depth controls.
+    Git,
 }
 
 impl InspectorTab {
-    /// Cycles to the next inspector tab in display order.
+    /// Cycles to the next tab in display order, optionally including `Git`.
     #[must_use]
-    pub const fn next(self) -> Self {
-        match self {
-            Self::Unread => Self::Discarded,
-            Self::Discarded => Self::Secrets,
-            Self::Secrets => Self::Unread,
+    pub const fn next_for(self, has_git: bool) -> Self {
+        match (self, has_git) {
+            (Self::Unread, _) => Self::Discarded,
+            (Self::Discarded, _) => Self::Secrets,
+            (Self::Secrets, true) => Self::Git,
+            (Self::Secrets, false) | (Self::Git, _) => Self::Unread,
         }
     }
 
-    /// Cycles to the previous inspector tab in display order.
+    /// Cycles to the previous tab in display order, optionally including `Git`.
+    #[must_use]
+    pub const fn prev_for(self, has_git: bool) -> Self {
+        match (self, has_git) {
+            (Self::Unread, true) => Self::Git,
+            (Self::Unread, false) | (Self::Git, _) => Self::Secrets,
+            (Self::Discarded, _) => Self::Unread,
+            (Self::Secrets, _) => Self::Discarded,
+        }
+    }
+
+    /// Cycles to the next non-Git tab in display order.
+    #[must_use]
+    pub const fn next(self) -> Self {
+        self.next_for(false)
+    }
+
+    /// Cycles to the previous non-Git tab in display order.
     #[must_use]
     pub const fn prev(self) -> Self {
-        match self {
-            Self::Unread => Self::Secrets,
-            Self::Discarded => Self::Unread,
-            Self::Secrets => Self::Discarded,
-        }
+        self.prev_for(false)
     }
 }
 
@@ -94,7 +110,7 @@ pub enum InspectorEntryKind {
     },
 }
 
-/// Unified entry emitted for inspector rendering and domain assertions.
+/// Unified entry emitted for panel rendering and domain assertions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InspectorEntry {
     /// Normalized forward-slash relative path inside the workspace.

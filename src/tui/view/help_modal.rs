@@ -10,15 +10,15 @@ use crate::tui::state::TuiAppState;
 use crate::tui::view::confirm_modals::centered_fixed_rect;
 
 pub(super) fn render_help_modal(frame: &mut Frame<'_>, area: Rect, state: &TuiAppState) {
-    let popup = centered_fixed_rect(76, 58, 18, area);
+    let popup = centered_fixed_rect(76, 58, 19, area);
     frame.render_widget(Clear, popup);
 
     let git_line = if state.has_git_context() {
-        "  g              Toggle <git_context> inclusion"
+        "  g / G          Cycle Git Full/50/Off | Open Git panel"
     } else if state.is_git_pending() {
-        "  g              Git context loading in background..."
+        "  g / G          Git context loading in background..."
     } else {
-        "  g              Git context unavailable outside repositories"
+        "  g / G          Git context unavailable outside repositories"
     };
 
     let lines = vec![
@@ -28,19 +28,24 @@ pub(super) fn render_help_modal(frame: &mut Frame<'_>, area: Rect, state: &TuiAp
         Line::raw("  Tab / Left/Right  Fold/unfold folder or jump to parent"),
         Line::raw("  c / e          Collapse all subfolders / Expand all"),
         Line::raw(""),
-        help_row("Selection & Inspector", Color::Rgb(85, 220, 125)),
+        help_row(
+            "Selection & Panels (Keyboard or Mouse)",
+            Color::Rgb(85, 220, 125),
+        ),
         Line::raw("  Space          Toggle file or subtree recursively"),
+        Line::raw("  Ctrl+Z         Undo last selection change"),
         Line::raw("  a / u          Toggle All (defaults)/None | Unselect all"),
-        Line::raw("  i / n / d / s  Inspector tabs (Unread / Discarded / Secrets)"),
+        Line::raw("  o / d / s      Excluded / Discarded / Secrets panels"),
         Line::raw(git_line),
         Line::raw("  Enter / Esc    Copy strict XML to clipboard | Quit (Ctrl+C)"),
         Line::raw(""),
         help_row(
-            "Colors (Hue = Tokens/Secrets, Bright = Active)",
+            "Colors (Blue = Folder, Hue = Tokens, Bright = Active)",
             Color::Rgb(245, 210, 75),
         ),
         Line::from(vec![
             Span::raw("  "),
+            Span::styled("dir/ ", Style::new().fg(Color::Rgb(115, 200, 255))),
             Span::styled("<2k ", Style::new().fg(Color::Rgb(85, 220, 125))),
             Span::styled("<15k ", Style::new().fg(Color::Rgb(245, 210, 75))),
             Span::styled("<50k ", Style::new().fg(Color::Rgb(255, 145, 55))),
@@ -53,7 +58,7 @@ pub(super) fn render_help_modal(frame: &mut Frame<'_>, area: Rect, state: &TuiAp
         Block::default()
             .borders(Borders::ALL)
             .border_style(Style::new().fg(Color::Rgb(110, 210, 255)))
-            .title(" Help - Press Esc or ? to close ")
+            .title(" Help - Press Esc, ?, or click to close ")
             .style(Style::new().bg(Color::Rgb(22, 26, 36))),
     );
     frame.render_widget(dialog, popup);
