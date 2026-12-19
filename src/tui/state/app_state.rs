@@ -9,7 +9,7 @@ use crate::domain::{
 };
 use crate::tui::state::context_tokens::{ContextTokenState, GitContextSummary};
 use crate::tui::state::inspector::InspectorState;
-use crate::tui::state::modes::{ActiveModal, AppExitAction, PendingLazyDir, UiMode};
+use crate::tui::state::modes::{ActiveModal, AppExitAction, CopyReport, PendingLazyDir, UiMode};
 use crate::tui::state::tree_nav::TreeNavigator;
 
 const MAX_UNDO_STEPS: usize = 50;
@@ -106,6 +106,24 @@ impl TuiAppState {
     pub const fn inspector(&self) -> Option<&InspectorState> {
         match &self.modal {
             ActiveModal::Inspector(ins) => Some(ins),
+            _ => None,
+        }
+    }
+
+    /// Returns the post-copy statistics report while [`UiMode::CopySuccess`] is active.
+    #[must_use]
+    pub fn copy_report(&self) -> Option<&CopyReport> {
+        match &self.modal {
+            ActiveModal::CopySuccess(report) => Some(report.as_ref()),
+            _ => None,
+        }
+    }
+
+    /// Returns the error message while [`UiMode::CopyError`] is active.
+    #[must_use]
+    pub fn copy_error(&self) -> Option<&str> {
+        match &self.modal {
+            ActiveModal::CopyError(msg) => Some(msg.as_str()),
             _ => None,
         }
     }
@@ -317,9 +335,26 @@ impl TuiAppState {
         }
     }
 
-    /// Confirms copying to clipboard from any confirmation modal.
+    /// Confirms copying to clipboard from any confirmation or retry modal.
     pub const fn confirm_copy_anyway(&mut self) {
         self.exit_action = Some(AppExitAction::CopyToClipboard);
+    }
+
+    /// Transitions into the persistent post-copy summary modal after a successful clipboard write.
+    pub fn show_copy_success(&mut self, report: CopyReport) {
+        self.exit_action = None;
+        self.modal = ActiveModal::CopySuccess(Box::new(report));
+    }
+
+    /// Transitions into a recoverable copy error dialog without discarding user selections.
+    pub fn show_copy_error(&mut self, message: impl Into<String>) {
+        self.exit_action = None;
+        self.modal = ActiveModal::CopyError(message.into());
+    }
+
+    /// Dismisses the post-copy summary modal and signals clean exit.
+    pub const fn dismiss_after_copy(&mut self) {
+        self.exit_action = Some(AppExitAction::Dismissed);
     }
 
     /// Cancels and exits the TUI without touching the clipboard.

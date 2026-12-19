@@ -63,6 +63,6 @@ pub fn run_interactive(
         &mut loaded.session,
         &mut loaded.state,
         loaded.bg_git,
-    )?;
-    loaded.session.export_clipboard(&loaded.state, clipboard)
+        clipboard,
+    )
 }

@@ -2,6 +2,7 @@
 
 mod badges;
 mod confirm_modals;
+mod copy_modals;
 mod git_panel;
 mod help_modal;
 mod inspector_modal;
@@ -22,6 +23,7 @@ use crate::tui::state::{TuiAppState, UiMode};
 use confirm_modals::{
     render_confirm_empty_modal, render_confirm_massive_modal, render_confirm_secrets_modal,
 };
+use copy_modals::{render_copy_error_modal, render_copy_success_modal};
 use help_modal::render_help_modal;
 use inspector_modal::render_inspector_modal;
 
@@ -61,5 +63,7 @@ pub fn render_active_modal_with_layout(
         } => {
             render_confirm_secrets_modal(frame, area, state, active_secret_files, layout);
         }
+        UiMode::CopySuccess => render_copy_success_modal(frame, area, state),
+        UiMode::CopyError => render_copy_error_modal(frame, area, state, layout),
     }
 }

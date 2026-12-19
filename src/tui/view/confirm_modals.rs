@@ -254,7 +254,7 @@ pub(super) fn centered_fixed_rect(pct_w: u16, min_w: u16, height: u16, area: Rec
     }
 }
 
-fn build_dialog_buttons(
+pub(super) fn build_dialog_buttons(
     start_x: u16,
     y: u16,
     buttons: &[(&str, &str, Color, DialogButtonAction)],

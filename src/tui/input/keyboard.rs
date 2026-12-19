@@ -7,6 +7,14 @@ use crate::tui::state::{TuiAppState, UiMode};
 
 /// Applies a single keyboard event to [`TuiAppState`], ignoring Win32 `Release` events.
 pub fn handle_key_event(state: &mut TuiAppState, key: KeyEvent) {
+    // Only an intentional key press (excluding bare modifiers/repeats) dismisses the summary.
+    if state.mode() == UiMode::CopySuccess {
+        if key.kind == KeyEventKind::Press && !is_non_dismiss_key(key.code) {
+            state.dismiss_after_copy();
+        }
+        return;
+    }
+
     // Windows console emits Press + Release per keystroke; ignoring Release avoids double toggles.
     if key.kind == KeyEventKind::Release {
         return;
@@ -33,6 +41,8 @@ pub fn handle_key_event(state: &mut TuiAppState, key: KeyEvent) {
             handle_confirm_key(state, key.code, false);
         }
         UiMode::ConfirmSecrets { .. } => handle_confirm_key(state, key.code, true),
+        UiMode::CopyError => handle_copy_error_key(state, key.code),
+        UiMode::CopySuccess => {}
     }
 }
 
@@ -112,4 +122,23 @@ fn handle_confirm_key(state: &mut TuiAppState, code: KeyCode, allow_exclude_secr
         KeyCode::Esc | KeyCode::Char('n' | 'N' | 'q' | 'Q') => state.close_modal(),
         _ => {}
     }
+}
+
+fn handle_copy_error_key(state: &mut TuiAppState, code: KeyCode) {
+    match code {
+        KeyCode::Enter | KeyCode::Char('r' | 'R') => state.confirm_copy_anyway(),
+        KeyCode::Esc | KeyCode::Char('n' | 'N' | 'b' | 'B' | 'q' | 'Q') => state.close_modal(),
+        _ => {}
+    }
+}
+
+const fn is_non_dismiss_key(code: KeyCode) -> bool {
+    matches!(
+        code,
+        KeyCode::Modifier(_)
+            | KeyCode::Null
+            | KeyCode::CapsLock
+            | KeyCode::NumLock
+            | KeyCode::ScrollLock
+    )
 }

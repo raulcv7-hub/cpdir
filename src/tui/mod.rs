@@ -7,8 +7,8 @@ pub mod view;
 pub use crate::domain::InspectorTab;
 pub use input::{TuiViewportAreas, handle_key_event, handle_mouse_event};
 pub use state::{
-    AppExitAction, GitContextSummary, InspectorState, LoadingPhase, LoadingProgress,
-    PendingLazyDir, TreeNavigator, TuiAppState, UiMode,
+    AppExitAction, CopyReport, GitContextSummary, InspectorState, LoadingPhase, LoadingProgress,
+    MemorySaveStatus, PendingLazyDir, TreeNavigator, TuiAppState, UiMode,
 };
 pub use view::{
     NodeVisualKind, cursor_glyph_style, cursor_row_style, format_token_count, node_label_style,

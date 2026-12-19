@@ -1,19 +1,21 @@
-//! Purple secret cues, Git token accounting, loading view, help modal, and copy guards.
+//! Purple secret cues, Git token accounting, loading view, help, copy summary, and copy errors.
 
 use cpdir::domain::{
     DirectoryTree, NaturalExclusion, NaturalSelection, SecretFinding, SecretRuleKind, TextFileData,
     TextFileState,
 };
 use cpdir::tui::{
-    AppExitAction, LoadingPhase, LoadingProgress, TuiAppState, UiMode, render_loading_view,
+    AppExitAction, CopyReport, LoadingPhase, LoadingProgress, MemorySaveStatus, TuiAppState,
+    TuiViewportAreas, UiMode, handle_key_event, render_loading_view,
 };
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use ratatui::crossterm::event::KeyCode;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, ModifierKeyCode};
 use ratatui::style::Color;
 
 use crate::common::tui_harness::{
-    buffer_to_string, draw_and_dump, find_substring_fg, move_cursor_to, press_key,
+    buffer_to_string, click_left, draw_and_dump, draw_screen_with_layout, find_substring_fg,
+    move_cursor_to, press_key,
 };
 
 #[test]
@@ -111,6 +113,87 @@ fn tui_secret_warnings_inspector_tab_git_tokens_and_exclude_action() {
     press_key(&mut guarded, KeyCode::Enter);
     press_key(&mut guarded, KeyCode::Char('y'));
     assert_eq!(guarded.exit_action(), Some(AppExitAction::CopyToClipboard));
+}
+
+#[test]
+fn tui_copy_success_ignores_release_repeat_modifiers_and_copy_error_preserves_state() {
+    let mut tree = DirectoryTree::new("workspace");
+    tree.add_text_file(
+        DirectoryTree::ROOT,
+        "main.rs",
+        TextFileData::counted(200, 100, 0, TextFileState::new(NaturalSelection::Included)),
+    )
+    .expect("main.rs");
+
+    let mut state = TuiAppState::new(tree, true);
+    let mut terminal = Terminal::new(TestBackend::new(100, 24)).expect("test terminal");
+    let mut layout = TuiViewportAreas::default();
+
+    state.show_copy_success(CopyReport {
+        files: 4,
+        excluded_files: 2,
+        discarded_items: 1,
+        total_tokens: 12_500,
+        file_tokens: 10_000,
+        git_tokens: 1_500,
+        xml_tokens: 1_000,
+        xml_bytes: 51_200,
+        git_label: Some("main (Full)".to_owned()),
+        active_secret_files: 1,
+        top_files: vec![("src/parser.rs".to_owned(), 6_200)],
+        memory_status: MemorySaveStatus::Saved,
+    });
+    draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
+    let screen = buffer_to_string(&terminal);
+    assert!(screen.contains("Copied to Clipboard"));
+    assert!(screen.contains("4 copied  (2 excluded, 1 discarded)"));
+    assert!(screen.contains("12.5k total  (files 10.0k | xml 1.0k | git 1.5k)"));
+    assert!(screen.contains("50.0 KB"));
+    assert!(screen.contains("main (Full)"));
+    assert!(screen.contains("src/parser.rs (6.2k)"));
+    assert!(screen.contains("Press any key or click anywhere to exit."));
+
+    let mut release = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+    release.kind = KeyEventKind::Release;
+    handle_key_event(&mut state, release);
+    let mut repeat = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+    repeat.kind = KeyEventKind::Repeat;
+    handle_key_event(&mut state, repeat);
+    handle_key_event(
+        &mut state,
+        KeyEvent::new(
+            KeyCode::Modifier(ModifierKeyCode::LeftShift),
+            KeyModifiers::SHIFT,
+        ),
+    );
+    assert_eq!(state.exit_action(), None);
+    assert_eq!(state.mode(), UiMode::CopySuccess);
+
+    press_key(&mut state, KeyCode::Char('a'));
+    assert_eq!(state.exit_action(), Some(AppExitAction::Dismissed));
+
+    // Left click also dismisses CopySuccess, while CopyError preserves selection on retry/return.
+    let mut err_state = TuiAppState::new(state.clone().into_tree(), true);
+    err_state.show_copy_success(state.copy_report().expect("report").clone());
+    assert!(click_left(&mut err_state, &layout, 10, 10));
+    assert_eq!(err_state.exit_action(), Some(AppExitAction::Dismissed));
+
+    err_state.show_copy_error("clipboard locked");
+    let err_screen = draw_and_dump(&mut terminal, &mut err_state);
+    assert!(err_screen.contains("Copy Failed"));
+    assert!(err_screen.contains("clipboard locked"));
+    assert!(err_screen.contains("Your selection was preserved."));
+    press_key(&mut err_state, KeyCode::Char('r'));
+    assert_eq!(
+        err_state.exit_action(),
+        Some(AppExitAction::CopyToClipboard)
+    );
+    assert_eq!(err_state.metrics().counts.read_files, 1);
+
+    err_state.show_copy_error("clipboard locked");
+    press_key(&mut err_state, KeyCode::Esc);
+    assert_eq!(err_state.mode(), UiMode::Tree);
+    assert_eq!(err_state.metrics().counts.read_files, 1);
 }
 
 #[test]

@@ -1,17 +1,18 @@
-//! Interactive `crossterm` event loop with input coalescing, deferred Git, and buffered rendering.
+//! Interactive `crossterm` event loop with coalescing, deferred Git, and post-copy feedback.
 
 use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 
 use ratatui::crossterm::event::{self, Event, KeyEventKind};
 
-use crate::application::error::AppError;
+use crate::application::error::{AppError, RunOutcome};
 use crate::application::loader::BackgroundGit;
 use crate::application::terminal::TerminalGuard;
 use crate::application::workspace::WorkspaceSession;
 use crate::config::limits::DEFAULT_RESCAN_MAX_ENTRIES;
+use crate::output::ClipboardWriter;
 use crate::tui::{
-    TuiAppState, TuiViewportAreas, handle_key_event, handle_mouse_event,
+    AppExitAction, TuiAppState, TuiViewportAreas, UiMode, handle_key_event, handle_mouse_event,
     render_active_modal_with_layout, render_tree_view_with_layout,
 };
 
@@ -22,13 +23,17 @@ pub(super) fn run_tui_event_loop(
     session: &mut WorkspaceSession,
     state: &mut TuiAppState,
     mut bg_git: Option<BackgroundGit>,
-) -> Result<(), AppError> {
+    clipboard: &dyn ClipboardWriter,
+) -> Result<RunOutcome, AppError> {
     let mut layout = TuiViewportAreas::default();
     let mut needs_draw = true;
     let mut last_fp = state.overhead_fingerprint();
+    let mut copied_outcome: Option<RunOutcome> = None;
 
     while state.exit_action().is_none() {
-        if let Some(bg) = &bg_git {
+        if let Some(bg) = &bg_git
+            && state.mode() != UiMode::CopySuccess
+        {
             match bg.try_recv() {
                 Ok(snap) => {
                     session.attach_git_snapshot(state, snap);
@@ -57,7 +62,7 @@ pub(super) fn run_tui_event_loop(
             needs_draw = false;
         }
 
-        let has_event = if bg_git.is_some() {
+        let has_event = if bg_git.is_some() && state.mode() != UiMode::CopySuccess {
             event::poll(BG_GIT_POLL_INTERVAL)
                 .map_err(|err| AppError::TerminalIo(err.to_string()))?
         } else {
@@ -70,6 +75,7 @@ pub(super) fn run_tui_event_loop(
             pending_work = dispatch_app_event(state, &layout, &first, &mut needs_draw);
 
             while state.exit_action().is_none()
+                && !matches!(state.mode(), UiMode::CopySuccess | UiMode::CopyError)
                 && event::poll(Duration::ZERO)
                     .map_err(|err| AppError::TerminalIo(err.to_string()))?
             {
@@ -80,7 +86,22 @@ pub(super) fn run_tui_event_loop(
             }
         }
 
+        if matches!(state.exit_action(), Some(AppExitAction::CopyToClipboard)) {
+            match session.export_clipboard_with_report(state, clipboard) {
+                Ok((outcome, report)) => {
+                    copied_outcome = Some(outcome);
+                    state.show_copy_success(report);
+                }
+                Err(err) => {
+                    state.show_copy_error(err.to_string());
+                }
+            }
+            needs_draw = true;
+            continue;
+        }
+
         if state.exit_action().is_none()
+            && state.mode() != UiMode::CopySuccess
             && pending_work
             && session.process_pending_work(state, DEFAULT_RESCAN_MAX_ENTRIES)
         {
@@ -88,7 +109,7 @@ pub(super) fn run_tui_event_loop(
             needs_draw = true;
         }
 
-        if state.exit_action().is_none() {
+        if state.exit_action().is_none() && state.mode() != UiMode::CopySuccess {
             let next_fp = state.overhead_fingerprint();
             if next_fp != last_fp {
                 session.refresh_xml_overhead(state);
@@ -96,7 +117,8 @@ pub(super) fn run_tui_event_loop(
             }
         }
     }
-    Ok(())
+
+    Ok(copied_outcome.unwrap_or(RunOutcome::Cancelled))
 }
 
 fn dispatch_app_event(
@@ -107,7 +129,7 @@ fn dispatch_app_event(
 ) -> bool {
     match ev {
         Event::Key(key) => {
-            if key.kind != KeyEventKind::Release {
+            if key.kind != KeyEventKind::Release || state.mode() == UiMode::CopySuccess {
                 handle_key_event(state, *key);
                 *needs_draw = true;
             }

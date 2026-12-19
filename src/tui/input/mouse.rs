@@ -42,7 +42,9 @@ fn handle_mouse_scroll(state: &mut TuiAppState, delta: isize) -> bool {
         UiMode::Help
         | UiMode::ConfirmEmptyCopy
         | UiMode::ConfirmMassive { .. }
-        | UiMode::ConfirmSecrets { .. } => false,
+        | UiMode::ConfirmSecrets { .. }
+        | UiMode::CopySuccess
+        | UiMode::CopyError => false,
     }
 }
 
@@ -67,9 +69,14 @@ fn handle_mouse_left_click(
             state.close_modal();
             true
         }
+        UiMode::CopySuccess => {
+            state.dismiss_after_copy();
+            true
+        }
         UiMode::ConfirmEmptyCopy
         | UiMode::ConfirmMassive { .. }
-        | UiMode::ConfirmSecrets { .. } => handle_dialog_click(state, layout, col, row),
+        | UiMode::ConfirmSecrets { .. }
+        | UiMode::CopyError => handle_dialog_click(state, layout, col, row),
     }
 }
 
@@ -147,7 +154,9 @@ fn handle_dialog_click(
     for &(rect, action) in &layout.dialog_buttons {
         if rect_contains(rect, col, row) {
             match action {
-                DialogButtonAction::ConfirmCopy => state.confirm_copy_anyway(),
+                DialogButtonAction::ConfirmCopy | DialogButtonAction::RetryCopy => {
+                    state.confirm_copy_anyway();
+                }
                 DialogButtonAction::ExcludeSecrets => state.exclude_active_secret_files(),
                 DialogButtonAction::Cancel => state.close_modal(),
             }

@@ -11,5 +11,8 @@ pub mod tree_nav;
 pub use app_state::TuiAppState;
 pub use context_tokens::GitContextSummary;
 pub use inspector::InspectorState;
-pub use modes::{AppExitAction, LoadingPhase, LoadingProgress, PendingLazyDir, UiMode};
+pub use modes::{
+    AppExitAction, CopyReport, LoadingPhase, LoadingProgress, MemorySaveStatus, PendingLazyDir,
+    UiMode,
+};
 pub use tree_nav::TreeNavigator;

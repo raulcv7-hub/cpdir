@@ -24,7 +24,7 @@ use crate::scanner::{
 };
 use crate::state::{MemoryStore, resolve_display_abs_path};
 use crate::tokens::TokenCounter;
-use crate::tui::{AppExitAction, LoadingProgress, TuiAppState};
+use crate::tui::{AppExitAction, CopyReport, LoadingProgress, TuiAppState};
 
 /// Imperative session owning loaded file buffers, Git metadata, and persistence adapters.
 #[derive(Debug)]
@@ -262,6 +262,45 @@ impl WorkspaceSession {
         true
     }
 
+    /// Hydrates selected files, copies strict XML to `clipboard`, persists deltas, and returns
+    /// both the CLI outcome and detailed post-copy statistics report.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AppError::ContentHydration`], [`AppError::Xml`], or [`AppError::Clipboard`] if
+    /// hydration, serialization, or clipboard access fails.
+    pub fn export_clipboard_with_report(
+        &mut self,
+        state: &TuiAppState,
+        clipboard: &dyn ClipboardWriter,
+    ) -> Result<(RunOutcome, CopyReport), AppError> {
+        let git_label = state
+            .git_summary()
+            .map(|summary| match state.git_history_mode() {
+                GitHistoryMode::Full => format!("{} (Full)", summary.branch),
+                GitHistoryMode::Recent50 => format!("{} (50)", summary.branch),
+                GitHistoryMode::Off => "OFF".to_owned(),
+            });
+        let req = ExportRequest {
+            target_dir: &self.target_dir,
+            max_file_bytes: self.scan_config.max_file_bytes,
+            git_snapshot: self.git_snapshot.as_ref(),
+            git_mode: state.git_history_mode(),
+            git_tokens: state.git_context_tokens(),
+            git_label,
+            has_git: state.has_git_context(),
+            abs_root_path: Some(self.display_abs_path.as_str()),
+            fallback_tokens: state.total_effective_tokens(),
+        };
+        export_tree_to_clipboard(
+            &req,
+            state.tree(),
+            &mut self.contents,
+            &self.store,
+            clipboard,
+        )
+    }
+
     /// Hydrates selected files, renders strict XML, copies to `clipboard`, and persists deltas.
     ///
     /// # Errors
@@ -276,21 +315,7 @@ impl WorkspaceSession {
         if !matches!(state.exit_action(), Some(AppExitAction::CopyToClipboard)) {
             return Ok(RunOutcome::Cancelled);
         }
-        let req = ExportRequest {
-            target_dir: &self.target_dir,
-            max_file_bytes: self.scan_config.max_file_bytes,
-            git_snapshot: self.git_snapshot.as_ref(),
-            git_mode: state.git_history_mode(),
-            has_git: state.has_git_context(),
-            abs_root_path: Some(self.display_abs_path.as_str()),
-            fallback_tokens: state.total_effective_tokens(),
-        };
-        export_tree_to_clipboard(
-            &req,
-            state.tree(),
-            &mut self.contents,
-            &self.store,
-            clipboard,
-        )
+        self.export_clipboard_with_report(state, clipboard)
+            .map(|(outcome, _)| outcome)
     }
 }

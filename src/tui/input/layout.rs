@@ -29,11 +29,12 @@ pub(crate) enum FooterButtonAction {
     Quit,
 }
 
-/// Action triggered by clicking a button inside a confirmation dialog.
+/// Action triggered by clicking a button inside a confirmation or error dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DialogButtonAction {
     ConfirmCopy,
     ExcludeSecrets,
+    RetryCopy,
     Cancel,
 }
 

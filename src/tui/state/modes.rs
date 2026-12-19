@@ -1,7 +1,47 @@
-//! View modes, loading progress, modal states, and exit intents for [`crate::tui::TuiAppState`].
+//! View modes, loading progress, copy reports, modal states, and exit intents for `TuiAppState`.
 
 use crate::domain::{InspectorTab, NodeId};
 use crate::tui::state::inspector::InspectorState;
+
+/// Status describing whether per-directory selection deltas persisted cleanly.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MemorySaveStatus {
+    /// Non-default overrides or Git mode saved to `%LOCALAPPDATA%`.
+    Saved,
+    /// Workspace matches clean defaults; any previous state file was cleared.
+    DefaultClean,
+    /// Persistence failed without aborting the clipboard copy.
+    Failed(String),
+}
+
+/// Detailed statistics shown inside the post-copy summary dialog.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CopyReport {
+    /// Selected files included inside `<files>`.
+    pub files: usize,
+    /// Readable text files excluded from output.
+    pub excluded_files: usize,
+    /// Non-text files and pruned dependency dirs excluded from content.
+    pub discarded_items: usize,
+    /// Exact `o200k_base` token count of the full copied XML payload.
+    pub total_tokens: usize,
+    /// Token sum contributed by included text files.
+    pub file_tokens: usize,
+    /// Token count contributed by active `<git_context>`.
+    pub git_tokens: usize,
+    /// Token count contributed by XML summary, structure, and file wrappers.
+    pub xml_tokens: usize,
+    /// Final UTF-8 XML payload size in bytes.
+    pub xml_bytes: usize,
+    /// Active Git summary label (for example `main (Full)` or `OFF`), if inside a repo.
+    pub git_label: Option<String>,
+    /// Active secret-bearing files included in this copy.
+    pub active_secret_files: usize,
+    /// Top heaviest included files ordered descending by token count.
+    pub top_files: Vec<(String, usize)>,
+    /// Outcome of best-effort delta persistence.
+    pub memory_status: MemorySaveStatus,
+}
 
 /// Queued request to enumerate a deferred [`crate::domain::DirLoadState::LazyIgnored`] folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,11 +111,11 @@ impl LoadingProgress {
 pub enum UiMode {
     /// Primary interactive directory tree view.
     Tree,
-    /// Unified tabbed inspector listing Unread, Discarded, or Secrets entries.
+    /// Full-body panel view listing Excluded, Discarded, Secrets, or Git details.
     Inspector {
-        /// Active tab currently displayed inside the inspector.
+        /// Active tab currently displayed inside the panel.
         tab: InspectorTab,
-        /// Top visible row offset inside the modal list.
+        /// Top visible row offset inside the panel list.
         scroll: usize,
     },
     /// Quick-reference keybindings and color-legend modal overlay.
@@ -94,6 +134,10 @@ pub enum UiMode {
         /// Number of selected files carrying `[!]` warnings.
         active_secret_files: usize,
     },
+    /// Post-copy confirmation summary held open until the user presses a key or clicks.
+    CopySuccess,
+    /// Recoverable copy error modal preserving all selections.
+    CopyError,
 }
 
 /// Terminal outcome emitted when the interactive event loop terminates.
@@ -101,6 +145,8 @@ pub enum UiMode {
 pub enum AppExitAction {
     /// Render strict XML and copy it to the Windows clipboard.
     CopyToClipboard,
+    /// Exit cleanly after the user acknowledged the post-copy summary modal.
+    Dismissed,
     /// Exit cleanly without modifying the clipboard.
     Cancelled,
 }
@@ -118,6 +164,8 @@ pub(super) enum ActiveModal {
     ConfirmSecrets {
         active_secret_files: usize,
     },
+    CopySuccess(Box<CopyReport>),
+    CopyError(String),
 }
 
 impl ActiveModal {
@@ -142,6 +190,8 @@ impl ActiveModal {
             } => UiMode::ConfirmSecrets {
                 active_secret_files: *active_secret_files,
             },
+            Self::CopySuccess(_) => UiMode::CopySuccess,
+            Self::CopyError(_) => UiMode::CopyError,
         }
     }
 }
