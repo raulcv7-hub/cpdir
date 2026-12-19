@@ -10,6 +10,7 @@ use crate::application::loader::BackgroundGit;
 use crate::application::terminal::TerminalGuard;
 use crate::application::workspace::WorkspaceSession;
 use crate::config::limits::DEFAULT_RESCAN_MAX_ENTRIES;
+use crate::git::GitAvailability;
 use crate::output::ClipboardWriter;
 use crate::tui::{
     AppExitAction, TuiAppState, TuiViewportAreas, UiMode, handle_key_event, handle_mouse_event,
@@ -35,13 +36,13 @@ pub(super) fn run_tui_event_loop(
             && state.mode() != UiMode::CopySuccess
         {
             match bg.try_recv() {
-                Ok(snap) => {
-                    session.attach_git_snapshot(state, snap);
+                Ok(avail) => {
+                    session.attach_git_availability(state, avail);
                     bg_git = None;
                     needs_draw = true;
                 }
                 Err(TryRecvError::Disconnected) => {
-                    session.attach_git_snapshot(state, None);
+                    session.attach_git_availability(state, GitAvailability::NotARepository);
                     bg_git = None;
                     needs_draw = true;
                 }

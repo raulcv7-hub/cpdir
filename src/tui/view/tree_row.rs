@@ -40,6 +40,13 @@ pub(super) fn build_tree_row_line(
         .push(Span::styled(fitted_label, parts.label_style));
     parts.prefix_spans.extend(parts.right_spans);
 
+    if is_cursor {
+        // Strip DIM on individual spans under the cursor so unselected rows stay readable.
+        for span in &mut parts.prefix_spans {
+            span.style = span.style.remove_modifier(Modifier::DIM);
+        }
+    }
+
     let mut line = Line::from(parts.prefix_spans);
     if is_cursor {
         line = line.style(cursor_row_style());

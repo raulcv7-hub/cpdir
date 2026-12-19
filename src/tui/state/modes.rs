@@ -3,12 +3,27 @@
 use crate::domain::{InspectorTab, NodeId};
 use crate::tui::state::inspector::InspectorState;
 
+/// Provenance of initial selection state when opening a workspace.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum MemoryProvenance {
+    /// Started from natural defaults with no stored overrides.
+    #[default]
+    FreshDefaults,
+    /// Restored persisted overrides or Git preference from `%LOCALAPPDATA%`.
+    Restored {
+        /// Number of explicit path overrides restored from saved state.
+        overrides: usize,
+        /// Whether a non-default Git history depth was restored.
+        git_mode_restored: bool,
+    },
+}
+
 /// Status describing whether per-directory selection deltas persisted cleanly.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MemorySaveStatus {
     /// Non-default overrides or Git mode saved to `%LOCALAPPDATA%`.
     Saved,
-    /// Workspace matches clean defaults; any previous state file was cleared.
+    /// Workspace matches clean defaults; any previous state file was removed.
     DefaultClean,
     /// Persistence failed without aborting the clipboard copy.
     Failed(String),

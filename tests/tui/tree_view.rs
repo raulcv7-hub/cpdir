@@ -16,7 +16,7 @@ use cpdir::tui::{AppExitAction, TuiAppState, handle_key_event};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier};
 
 use crate::common::scan_helpers::{RecordingClipboard, scan_and_analyze};
 use crate::common::tui_harness::{
@@ -94,16 +94,6 @@ fn tui_tree_workflow_verifies_colors_undo_folding_release_guard_and_final_xml() 
         Some(Color::Rgb(85, 125, 165))
     );
 
-    handle_key_event(
-        &mut state,
-        KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL),
-    );
-    assert_eq!(state.metrics().counts.read_files, 3);
-    assert!(!state.can_undo());
-
-    press_key(&mut state, KeyCode::Char(' '));
-    assert_eq!(state.metrics().counts.read_files, 1);
-
     press_key(&mut state, KeyCode::Tab);
     assert!(!draw_and_dump(&mut terminal, &mut state).contains("helper.rs"));
 
@@ -126,6 +116,42 @@ fn tui_tree_workflow_verifies_colors_undo_folding_release_guard_and_final_xml() 
     assert!(dir_tree.contains("ignored/secret.log [unselected: .gitignore]"));
     let emitted: Vec<String> = parsed.files.into_iter().map(|f| f.path).collect();
     assert_eq!(emitted, vec![".gitignore"]);
+}
+
+#[test]
+fn tui_cursor_row_removes_dim_and_toggle_fold_all_cycles_cleanly() {
+    let ws = WorkspaceBuilder::new();
+    ws.write_text("src/main.rs", "fn main() {}\n");
+    ws.write_text("src/utils/helper.rs", "pub fn help() {}\n");
+
+    let scan = scan_and_analyze(&ws);
+    let mut state = TuiAppState::new(scan.tree, false);
+    let mut terminal = Terminal::new(TestBackend::new(100, 22)).expect("test terminal");
+
+    move_cursor_to(&mut state, "src");
+    press_key(&mut state, KeyCode::Char(' '));
+    move_cursor_to(&mut state, "src/main.rs");
+    let _ = draw_and_dump(&mut terminal, &mut state);
+
+    let cursor_row_y = u16::try_from(state.cursor() - state.scroll_offset() + 4).expect("y fits");
+    let cursor_cell = terminal
+        .backend()
+        .buffer()
+        .cell((20, cursor_row_y))
+        .expect("cursor cell");
+    assert!(!cursor_cell.modifier.contains(Modifier::DIM));
+
+    handle_key_event(
+        &mut state,
+        KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL),
+    );
+    assert_eq!(state.metrics().counts.read_files, 2);
+    assert!(!state.can_undo());
+
+    state.toggle_fold_all();
+    assert!(!state.tree().has_expanded_subdir());
+    state.toggle_fold_all();
+    assert!(state.tree().has_expanded_subdir());
 }
 
 #[test]

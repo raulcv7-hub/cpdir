@@ -16,7 +16,7 @@ use crate::application::reingest::{
 };
 use crate::config::limits::INLINE_CONTENT_CACHE_BYTES;
 use crate::domain::{GitContextSnapshot, GitHistoryMode, NodeId};
-use crate::git::{GitContextConfig, extract_git_context};
+use crate::git::{GitAvailability, GitContextConfig, extract_git_context_status};
 use crate::output::ClipboardWriter;
 use crate::scanner::{
     ScanConfig, ScanError, release_large_unselected_contents, rescan_pruned_dir,
@@ -24,7 +24,7 @@ use crate::scanner::{
 };
 use crate::state::{MemoryStore, resolve_display_abs_path};
 use crate::tokens::TokenCounter;
-use crate::tui::{AppExitAction, CopyReport, LoadingProgress, TuiAppState};
+use crate::tui::{AppExitAction, CopyReport, GitUnavailableReason, LoadingProgress, TuiAppState};
 
 /// Imperative session owning loaded file buffers, Git metadata, and persistence adapters.
 #[derive(Debug)]
@@ -59,8 +59,8 @@ impl WorkspaceSession {
         }
 
         let mut dummy_progress = LoadingProgress::new("");
-        let (ingest_res, git_snapshot) = std::thread::scope(|scope| {
-            let git_handle = scope.spawn(|| extract_git_context(target_dir, &git_config));
+        let (ingest_res, git_avail) = std::thread::scope(|scope| {
+            let git_handle = scope.spawn(|| extract_git_context_status(target_dir, &git_config));
             let ingest_res = scan_and_ingest_streaming(
                 target_dir,
                 &scan_config,
@@ -68,25 +68,25 @@ impl WorkspaceSession {
                 &mut dummy_progress,
                 &mut |_| {},
             );
-            let git_snapshot = git_handle.join().unwrap_or(None);
-            (ingest_res, git_snapshot)
+            let git_avail = git_handle.join().unwrap_or(GitAvailability::NotARepository);
+            (ingest_res, git_avail)
         });
         let loaded = ingest_res?;
-        Ok(Self::from_loaded(
+        Ok(Self::from_loaded_avail(
             target_dir,
             store,
             scan_config,
             loaded,
-            git_snapshot,
+            git_avail,
         ))
     }
 
-    pub(super) fn from_loaded(
+    pub(super) fn from_loaded_avail(
         target_dir: &Path,
         store: MemoryStore,
         scan_config: ScanConfig,
         mut loaded: StreamingIngestOutput,
-        git_snapshot: Option<GitContextSnapshot>,
+        git_avail: GitAvailability<GitContextSnapshot>,
     ) -> (Self, TuiAppState) {
         let saved = store.load_lenient(target_dir);
         if let Some(prev) = &saved {
@@ -114,14 +114,22 @@ impl WorkspaceSession {
             );
         }
 
-        let mut state = build_initial_tui_state(loaded.tree, git_snapshot.as_ref(), saved.as_ref());
+        let git_ref = match &git_avail {
+            GitAvailability::Available(snap) => GitAvailability::Available(snap),
+            GitAvailability::NotInstalled => GitAvailability::NotInstalled,
+            GitAvailability::NotARepository => GitAvailability::NotARepository,
+            GitAvailability::Unavailable { reason } => GitAvailability::Unavailable {
+                reason: reason.clone(),
+            },
+        };
+        let mut state = build_initial_tui_state(loaded.tree, git_ref, saved.as_ref());
         let saved_git_mode = saved_git_mode_from_state(saved.as_ref());
         let session = Self {
             target_dir: target_dir.to_path_buf(),
             display_abs_path: resolve_display_abs_path(target_dir),
             contents: loaded.contents,
             xml_file_deltas: loaded.xml_file_deltas,
-            git_snapshot,
+            git_snapshot: git_avail.into_option(),
             saved_git_mode,
             scan_config,
             store,
@@ -130,19 +138,41 @@ impl WorkspaceSession {
         (session, state)
     }
 
+    /// Attaches background-resolved Git availability diagnostics or metadata onto `state`.
+    pub fn attach_git_availability(
+        &mut self,
+        state: &mut TuiAppState,
+        git_avail: GitAvailability<GitContextSnapshot>,
+    ) {
+        match git_avail {
+            GitAvailability::Available(snap) => {
+                let summary = build_git_context_summary(&snap);
+                state.attach_git_snapshot_data(snap.clone(), summary, self.saved_git_mode);
+                self.git_snapshot = Some(snap);
+            }
+            GitAvailability::NotInstalled => {
+                state.set_git_unavailable(GitUnavailableReason::NotInstalled);
+            }
+            GitAvailability::NotARepository => {
+                state.set_git_unavailable(GitUnavailableReason::NotARepository);
+            }
+            GitAvailability::Unavailable { reason } => {
+                state.set_git_unavailable(GitUnavailableReason::Unavailable(reason));
+            }
+        }
+    }
+
     /// Attaches background-resolved Git metadata onto an active session and [`TuiAppState`].
     pub fn attach_git_snapshot(
         &mut self,
         state: &mut TuiAppState,
         git_snapshot: Option<GitContextSnapshot>,
     ) {
-        let Some(snap) = git_snapshot else {
-            state.set_git_pending(false);
-            return;
+        let avail = match git_snapshot {
+            Some(snap) => GitAvailability::Available(snap),
+            None => GitAvailability::NotARepository,
         };
-        let summary = build_git_context_summary(&snap);
-        state.attach_git_snapshot_data(snap.clone(), summary, self.saved_git_mode);
-        self.git_snapshot = Some(snap);
+        self.attach_git_availability(state, avail);
     }
 
     /// Recomputes XML summary, directory structure, and file-tag token overhead for `state`.

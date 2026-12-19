@@ -38,6 +38,19 @@ impl DirectoryTree {
         }
     }
 
+    /// Returns `true` when at least one non-root loaded subdirectory is currently expanded.
+    #[must_use]
+    pub fn has_expanded_subdir(&self) -> bool {
+        self.nodes.iter().enumerate().any(|(idx, node)| {
+            idx > 0
+                && matches!(
+                    &node.kind,
+                    NodeKind::Directory(dir)
+                        if dir.is_expanded && matches!(dir.load_state, DirLoadState::Loaded)
+                )
+        })
+    }
+
     /// Collapses every subdirectory while keeping the root directory expanded.
     pub fn collapse_all_subdirs(&mut self) {
         for (idx, node) in self.nodes.iter_mut().enumerate() {

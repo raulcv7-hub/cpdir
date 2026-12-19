@@ -1,7 +1,18 @@
-//! Encapsulated Git context modes, snapshot preview, and token accounting for `TuiAppState`.
+//! Encapsulated Git context modes, diagnostics, snapshot preview, and token accounting.
 
 use crate::config::limits::DEFAULT_GIT_RECENT_COMMIT_PRESET;
 use crate::domain::{GitContextSnapshot, GitHistoryMode};
+
+/// Diagnostic classification explaining why Git context is unavailable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GitUnavailableReason {
+    /// No `git` executable was found on `PATH`.
+    NotInstalled,
+    /// Target directory is outside any Git working tree.
+    NotARepository,
+    /// Git refused access (for example `safe.directory`) or timed out.
+    Unavailable(String),
+}
 
 /// Compact Git metadata and precomputed token weights used by the TUI without touching `git`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -22,7 +33,7 @@ pub struct GitContextSummary {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum GitContextStatus {
-    Unavailable,
+    Unavailable(GitUnavailableReason),
     Pending,
     Ready {
         mode: GitHistoryMode,
@@ -46,7 +57,7 @@ impl ContextTokenState {
                 snapshot: None,
             }
         } else {
-            GitContextStatus::Unavailable
+            GitContextStatus::Unavailable(GitUnavailableReason::NotARepository)
         };
         Self {
             git,
@@ -62,11 +73,24 @@ impl ContextTokenState {
         matches!(self.git, GitContextStatus::Pending)
     }
 
+    pub(super) const fn git_unavailable_reason(&self) -> Option<&GitUnavailableReason> {
+        match &self.git {
+            GitContextStatus::Unavailable(reason) => Some(reason),
+            GitContextStatus::Pending | GitContextStatus::Ready { .. } => None,
+        }
+    }
+
     pub(super) fn set_git_pending(&mut self, pending: bool) {
         if pending && !matches!(self.git, GitContextStatus::Ready { .. }) {
             self.git = GitContextStatus::Pending;
         } else if !pending && matches!(self.git, GitContextStatus::Pending) {
-            self.git = GitContextStatus::Unavailable;
+            self.git = GitContextStatus::Unavailable(GitUnavailableReason::NotARepository);
+        }
+    }
+
+    pub(super) fn set_git_unavailable(&mut self, reason: GitUnavailableReason) {
+        if !matches!(self.git, GitContextStatus::Ready { .. }) {
+            self.git = GitContextStatus::Unavailable(reason);
         }
     }
 
@@ -98,14 +122,14 @@ impl ContextTokenState {
     pub(super) const fn git_history_mode(&self) -> GitHistoryMode {
         match self.git {
             GitContextStatus::Ready { mode, .. } => mode,
-            GitContextStatus::Unavailable | GitContextStatus::Pending => GitHistoryMode::Off,
+            GitContextStatus::Unavailable(_) | GitContextStatus::Pending => GitHistoryMode::Off,
         }
     }
 
     pub(super) const fn git_summary(&self) -> Option<&GitContextSummary> {
         match &self.git {
             GitContextStatus::Ready { summary, .. } => Some(summary),
-            GitContextStatus::Unavailable | GitContextStatus::Pending => None,
+            GitContextStatus::Unavailable(_) | GitContextStatus::Pending => None,
         }
     }
 
@@ -149,7 +173,7 @@ impl ContextTokenState {
                 mode: GitHistoryMode::Off,
                 ..
             }
-            | GitContextStatus::Unavailable
+            | GitContextStatus::Unavailable(_)
             | GitContextStatus::Pending => 0,
         }
     }

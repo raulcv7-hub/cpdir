@@ -39,6 +39,15 @@ impl TuiAppState {
         self.nav.refresh(&self.tree);
     }
 
+    /// Collapses all subdirectories if any are expanded, or expands all loaded ones otherwise.
+    pub fn toggle_fold_all(&mut self) {
+        if self.tree.has_expanded_subdir() {
+            self.collapse_all();
+        } else {
+            self.expand_all();
+        }
+    }
+
     /// Expands a collapsed directory under the cursor, or steps into its first child.
     pub fn expand_or_enter_at_cursor(&mut self) {
         let Some(row) = self.nav.current_row() else {

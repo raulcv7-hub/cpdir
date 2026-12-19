@@ -14,7 +14,7 @@ use crate::application::ingest::{StreamingIngestOutput, scan_and_ingest_streamin
 use crate::application::terminal::TerminalGuard;
 use crate::application::workspace::WorkspaceSession;
 use crate::domain::GitContextSnapshot;
-use crate::git::{GitContextConfig, extract_git_context_cancelable};
+use crate::git::{GitAvailability, GitContextConfig, extract_git_context_cancelable_status};
 use crate::scanner::ScanConfig;
 use crate::scanner::walker::resolve_root_name;
 use crate::state::MemoryStore;
@@ -26,12 +26,12 @@ const PROGRESS_EMIT_INTERVAL: Duration = Duration::from_millis(50);
 /// RAII owner for background Git extraction ensuring cooperative cancellation and clean join.
 pub(super) struct BackgroundGit {
     cancel: Arc<AtomicBool>,
-    rx: Receiver<Option<GitContextSnapshot>>,
+    rx: Receiver<GitAvailability<GitContextSnapshot>>,
     handle: Option<JoinHandle<()>>,
 }
 
 impl BackgroundGit {
-    pub(super) fn try_recv(&self) -> Result<Option<GitContextSnapshot>, TryRecvError> {
+    pub(super) fn try_recv(&self) -> Result<GitAvailability<GitContextSnapshot>, TryRecvError> {
         self.rx.try_recv()
     }
 }
@@ -53,7 +53,7 @@ pub(super) struct LoadedWorkspace {
 
 enum GitResolveState {
     Pending,
-    Resolved(Option<GitContextSnapshot>),
+    Resolved(GitAvailability<GitContextSnapshot>),
 }
 
 enum ScanWorkerMsg {
@@ -141,8 +141,8 @@ fn spawn_workers(
     let git_worker_cancel = Arc::clone(git_cancel);
     let git_cfg = cfg.git_config;
     let git_handle = thread::spawn(move || {
-        let snap = extract_git_context_cancelable(&git_dir, &git_cfg, &git_worker_cancel);
-        let _ = git_tx.send(snap);
+        let avail = extract_git_context_cancelable_status(&git_dir, &git_cfg, &git_worker_cancel);
+        let _ = git_tx.send(avail);
     });
     let bg_git = Some(BackgroundGit {
         cancel: Arc::clone(git_cancel),
@@ -193,15 +193,15 @@ fn poll_background_git(
         return;
     };
     match bg.try_recv() {
-        Ok(snap) => {
+        Ok(avail) => {
             progress.git_pending = false;
-            *git_state = GitResolveState::Resolved(snap);
+            *git_state = GitResolveState::Resolved(avail);
             *bg_git = None;
             *needs_draw = true;
         }
         Err(TryRecvError::Disconnected) => {
             progress.git_pending = false;
-            *git_state = GitResolveState::Resolved(None);
+            *git_state = GitResolveState::Resolved(GitAvailability::NotARepository);
             *bg_git = None;
             *needs_draw = true;
         }
@@ -215,16 +215,16 @@ fn finalize_loaded_workspace(
     git_state: GitResolveState,
     bg_git: Option<BackgroundGit>,
 ) -> LoadedWorkspace {
-    let (git_still_pending, git_snapshot) = match git_state {
-        GitResolveState::Pending => (bg_git.is_some(), None),
-        GitResolveState::Resolved(snap) => (false, snap),
+    let (git_still_pending, git_avail) = match git_state {
+        GitResolveState::Pending => (bg_git.is_some(), GitAvailability::NotARepository),
+        GitResolveState::Resolved(avail) => (false, avail),
     };
-    let (session, mut state) = WorkspaceSession::from_loaded(
+    let (session, mut state) = WorkspaceSession::from_loaded_avail(
         cfg.target_dir,
         cfg.store.clone(),
         cfg.scan_config,
         loaded,
-        git_snapshot,
+        git_avail,
     );
     if git_still_pending {
         state.set_git_pending(true);

@@ -10,6 +10,7 @@ use crate::config::limits::{
     INLINE_XML_DELTA_BODY_CAP_BYTES,
 };
 use crate::domain::{DirectoryTree, GitContextSnapshot, GitHistoryMode, NodeId, NodeKind};
+use crate::git::GitAvailability;
 use crate::output::{
     file_xml_wrapper_fragments, render_git_context_xml_for_mode, render_selected_file_xml,
     render_xml_structure_envelope,
@@ -17,7 +18,7 @@ use crate::output::{
 use crate::security::{SecretScanner, populate_secret_hits};
 use crate::state::{SavedGitMode, SavedWorkspaceState};
 use crate::tokens::{TokenCounter, populate_token_counts};
-use crate::tui::{GitContextSummary, TuiAppState};
+use crate::tui::{GitContextSummary, GitUnavailableReason, MemoryProvenance, TuiAppState};
 
 /// Populates `o200k_base` token counts and heuristic secret hits across `tree`.
 ///
@@ -134,14 +135,35 @@ pub(super) fn saved_git_mode_from_state(
 
 pub(super) fn build_initial_tui_state(
     tree: DirectoryTree,
-    git_snapshot: Option<&GitContextSnapshot>,
+    git_avail: GitAvailability<&GitContextSnapshot>,
     saved: Option<&SavedWorkspaceState>,
 ) -> TuiAppState {
-    let mut state = TuiAppState::new(tree, git_snapshot.is_some());
-    if let Some(snap) = git_snapshot {
-        let summary = build_git_context_summary(snap);
-        state.attach_git_snapshot_data(snap.clone(), summary, saved_git_mode_from_state(saved));
+    let mut state = TuiAppState::new(tree, false);
+    match git_avail {
+        GitAvailability::Available(snap) => {
+            let summary = build_git_context_summary(snap);
+            state.attach_git_snapshot_data(snap.clone(), summary, saved_git_mode_from_state(saved));
+        }
+        GitAvailability::NotInstalled => {
+            state.set_git_unavailable(GitUnavailableReason::NotInstalled);
+        }
+        GitAvailability::NotARepository => {
+            state.set_git_unavailable(GitUnavailableReason::NotARepository);
+        }
+        GitAvailability::Unavailable { reason } => {
+            state.set_git_unavailable(GitUnavailableReason::Unavailable(reason));
+        }
     }
+
+    let provenance = saved
+        .filter(|prev| !prev.overrides.is_empty() || prev.effective_git_mode().is_some())
+        .map_or(MemoryProvenance::FreshDefaults, |prev| {
+            MemoryProvenance::Restored {
+                overrides: prev.overrides.len(),
+                git_mode_restored: prev.effective_git_mode().is_some(),
+            }
+        });
+    state.set_memory_provenance(provenance);
     state
 }
 

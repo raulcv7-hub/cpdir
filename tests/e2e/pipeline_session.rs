@@ -10,6 +10,7 @@ use cpdir::output::ClipboardError;
 use cpdir::scanner::{ContentHydrationError, ScanConfig, ScanError};
 use cpdir::state::MemoryStore;
 use cpdir::tokens::TokenCounter;
+use cpdir::tui::{GitUnavailableReason, MemoryProvenance};
 
 use crate::common::git_repo::GitRepoHarness;
 use crate::common::scan_helpers::RecordingClipboard;
@@ -37,6 +38,7 @@ fn workspace_session_open_reingest_export_and_memory_roundtrip() {
     )
     .expect("open workspace");
 
+    assert_eq!(state.memory_provenance(), MemoryProvenance::FreshDefaults);
     assert!(state.has_git_context());
     assert!(state.git_context_tokens() > 0);
     assert!(state.xml_overhead_tokens() > 0);
@@ -54,7 +56,7 @@ fn workspace_session_open_reingest_export_and_memory_roundtrip() {
             .any(|n| n.rel_path == "vendor/dep.rs")
     );
 
-    // Enable `ignored.log` (index 0) and `vendor/dep.rs` (index 2) inside Unread.
+    // Enable `ignored.log` (index 0) and `vendor/dep.rs` (index 2) inside Excluded.
     state.open_inspector_tab(InspectorTab::Unread);
     state.toggle_inspector_selection();
     state.scroll_inspector(2);
@@ -95,6 +97,13 @@ fn workspace_session_open_reingest_export_and_memory_roundtrip() {
         GitContextConfig::default(),
     )
     .expect("reopen workspace");
+    assert_eq!(
+        state2.memory_provenance(),
+        MemoryProvenance::Restored {
+            overrides: 2,
+            git_mode_restored: true,
+        }
+    );
     assert!(!state2.include_git_context());
     assert!(
         state2
@@ -164,6 +173,13 @@ fn workspace_session_switches_git_history_full_50_off_with_live_tokens_and_persi
     .expect("reopen with Recent50");
     assert_eq!(state2.git_history_mode(), GitHistoryMode::Recent50);
     assert_eq!(state2.total_effective_tokens(), tok_50);
+    assert_eq!(
+        state2.memory_provenance(),
+        MemoryProvenance::Restored {
+            overrides: 0,
+            git_mode_restored: true,
+        }
+    );
 
     state2.cycle_git_history_mode();
     assert_eq!(state2.git_history_mode(), GitHistoryMode::Off);
@@ -207,6 +223,10 @@ fn workspace_session_empty_selection_overhead_matches_clipboard_xml_exactly() {
     )
     .expect("open workspace");
 
+    assert_eq!(
+        state.git_unavailable_reason(),
+        Some(&GitUnavailableReason::NotARepository)
+    );
     state.unselect_all();
     session.refresh_xml_overhead(&mut state);
     let live_empty = state.total_effective_tokens();
