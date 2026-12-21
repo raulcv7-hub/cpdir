@@ -1,4 +1,4 @@
-//! Pure non-Vim keyboard dispatcher with Space toggle, f/F fold, Tab/1..5 panes, and c copy.
+//! Pure non-Vim keyboard dispatcher with Space toggle, f fold, Tab/1..5 panes, and c copy.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 

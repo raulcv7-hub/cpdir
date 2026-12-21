@@ -181,14 +181,16 @@ impl TuiAppState {
         self.pending_reingest.is_some()
     }
 
-    /// Returns `true` if any selected text file still awaits on-demand reading and tokenization.
+    /// Returns `true` if any reachable selected text file still awaits on-demand reading.
     #[must_use]
     pub fn has_uncounted_selected_files(&self) -> bool {
-        self.tree.nodes().iter().any(|node| {
-            matches!(
-                &node.kind,
-                NodeKind::TextFile(file) if file.state.is_selected() && !file.tokens.is_counted()
-            )
+        let reachable = self.tree.reachable_mask(false);
+        self.tree.nodes().iter().enumerate().any(|(idx, node)| {
+            reachable[idx]
+                && matches!(
+                    &node.kind,
+                    NodeKind::TextFile(file) if file.state.is_selected() && !file.tokens.is_counted()
+                )
         })
     }
 

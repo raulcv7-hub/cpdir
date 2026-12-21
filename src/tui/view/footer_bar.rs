@@ -160,7 +160,7 @@ fn push_pane_hints(
                 action: FooterButtonAction::ToggleSel,
             });
             hints.push(FooterHint {
-                key: "[f/F]",
+                key: "[F]",
                 label: if density.show_medium() { " Fold" } else { "" },
                 fg: Color::Rgb(245, 210, 75),
                 action: FooterButtonAction::Fold,

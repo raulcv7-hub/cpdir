@@ -32,12 +32,20 @@ impl DirectoryTree {
         SelectionSnapshot { entries }
     }
 
-    /// Restores override flags from `snapshot` across matching node indices.
+    /// Restores override flags from `snapshot` across currently reachable node indices.
     ///
-    /// Nodes appended after the snapshot (for example by lazy directory loading) keep their
-    /// current defaults.
+    /// Detached pruned subtrees and newly appended lazy nodes keep their clean baseline state.
     pub fn restore_selection(&mut self, snapshot: &SelectionSnapshot) {
-        for (node, &saved) in self.nodes.iter_mut().zip(snapshot.entries.iter()) {
+        let reachable = self.reachable_mask(false);
+        for (idx, (node, &saved)) in self
+            .nodes
+            .iter_mut()
+            .zip(snapshot.entries.iter())
+            .enumerate()
+        {
+            if !reachable[idx] {
+                continue;
+            }
             match (&mut node.kind, saved) {
                 (NodeKind::Directory(dir), NodeOverride::Dir(ovr)) => {
                     dir.folder_override = ovr;

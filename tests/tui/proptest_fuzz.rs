@@ -1,14 +1,16 @@
-//! Property-based fuzzing of `TuiAppState`, mouse/key dispatch, and `TestBackend` rendering.
+//! Property-based fuzzing of `TuiAppState`, `Ctrl+Z`, pruned mounts, mouse, and rendering.
 
 use std::collections::HashMap;
 
 use cpdir::domain::{
-    DirectoryTree, FileDiscardReason, NaturalExclusion, NaturalSelection, NodeId, PrunedDirReason,
-    SecretFinding, SecretRuleKind, TextFileData, TextFileState,
+    DirectoryTree, FileDiscardReason, GitCommitEntry, GitContextSnapshot, NaturalExclusion,
+    NaturalSelection, NodeId, PrunedDirReason, SecretFinding, SecretRuleKind, TextFileData,
+    TextFileState,
 };
 use cpdir::output::render_strict_xml;
 use cpdir::tui::{
-    AppExitAction, TuiAppState, TuiViewportAreas, handle_key_event, handle_mouse_event,
+    AppExitAction, GitContextSummary, TuiAppState, TuiViewportAreas, handle_key_event,
+    handle_mouse_event,
 };
 use proptest::prelude::*;
 use ratatui::Terminal;
@@ -30,6 +32,7 @@ enum FuzzNode {
 #[derive(Debug, Clone, Copy)]
 enum FuzzEvent {
     Key(KeyCode),
+    CtrlZ,
     Wheel(bool),
     Click(u16, u16),
 }
@@ -79,7 +82,8 @@ fn ui_event_strategy() -> impl Strategy<Value = FuzzEvent> {
         Just(KeyCode::Esc),
     ];
     prop_oneof![
-        7 => key.prop_map(FuzzEvent::Key),
+        6 => key.prop_map(FuzzEvent::Key),
+        2 => Just(FuzzEvent::CtrlZ),
         2 => any::<bool>().prop_map(FuzzEvent::Wheel),
         3 => (0u16..180u16, 0u16..50u16).prop_map(|(c, r)| FuzzEvent::Click(c, r)),
     ]
@@ -137,12 +141,70 @@ fn build_tree_and_contents(
         }
     }
     for idx in 0..pruned_count {
-        tree.record_pruned_dir(
-            format!("dep_{idx}/vendor"),
-            PrunedDirReason::DependencyOrVcs,
-        );
+        let name = if idx == 0 {
+            ".git".to_owned()
+        } else {
+            format!("vendor_{idx}")
+        };
+        tree.record_pruned_dir(name, PrunedDirReason::DependencyOrVcs);
     }
     (tree, contents)
+}
+
+fn attach_synthetic_git(state: &mut TuiAppState) {
+    let commits: Vec<GitCommitEntry> = (0..65)
+        .map(|i| GitCommitEntry {
+            short_hash: format!("a{i:05}"),
+            subject: format!("commit {i}"),
+            body: None,
+        })
+        .collect();
+    let snap = GitContextSnapshot {
+        branch: "main".to_owned(),
+        head_sha: Some("a00000".to_owned()),
+        branches: Vec::new(),
+        working_tree_lines: vec![" M src/lib.rs".to_owned()],
+        working_diff_numstat: Vec::new(),
+        recent_commits: commits,
+        history_truncated: false,
+        recent_tags: Vec::new(),
+        hotspots: Vec::new(),
+    };
+    let summary = GitContextSummary {
+        branch: "main".to_owned(),
+        head_sha: Some("a00000".to_owned()),
+        commit_count: 65,
+        history_truncated: false,
+        tokens_full: 1_900,
+        tokens_recent_50: 1_400,
+    };
+    state.attach_git_snapshot_data(snap, summary, None);
+}
+
+fn fulfill_pending_pruned_mount(state: &mut TuiAppState, contents: &mut HashMap<NodeId, String>) {
+    let Some(rel_path) = state.take_pending_reingest() else {
+        return;
+    };
+    let mut sub = DirectoryTree::new(&rel_path);
+    let fid = sub
+        .add_text_file(
+            DirectoryTree::ROOT,
+            "config",
+            TextFileData::counted(
+                10,
+                4,
+                0,
+                TextFileState::new(NaturalSelection::Excluded(NaturalExclusion::Pruned)),
+            ),
+        )
+        .expect("sub text");
+    sub.add_discarded_file(DirectoryTree::ROOT, "blob.bin", FileDiscardReason::Binary)
+        .expect("sub bin");
+    if let Some(outcome) = state.apply_reingested_dir(&rel_path, sub, false)
+        && let Some(&(_, mapped_id)) = outcome.id_map.iter().find(|&&(old, _)| old == fid)
+    {
+        contents.insert(mapped_id, "[core]\n".to_owned());
+    }
 }
 
 fn assert_tui_invariants(state: &TuiAppState) -> Result<(), TestCaseError> {
@@ -163,8 +225,11 @@ fn run_fuzz_sequence(
     viewport: (u16, u16),
     events: &[FuzzEvent],
 ) -> Result<(), TestCaseError> {
-    let (tree, contents) = build_tree_and_contents(specs, pruned_count);
+    let (tree, mut contents) = build_tree_and_contents(specs, pruned_count);
     let mut state = TuiAppState::new(tree, has_git);
+    if has_git {
+        attach_synthetic_git(&mut state);
+    }
     let mut layout = TuiViewportAreas::default();
     let mut terminal =
         Terminal::new(TestBackend::new(viewport.0, viewport.1)).expect("test backend");
@@ -176,6 +241,12 @@ fn run_fuzz_sequence(
         match ev {
             FuzzEvent::Key(code) => {
                 handle_key_event(&mut state, KeyEvent::new(code, KeyModifiers::NONE));
+            }
+            FuzzEvent::CtrlZ => {
+                handle_key_event(
+                    &mut state,
+                    KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL),
+                );
             }
             FuzzEvent::Wheel(down) => {
                 let kind = if down {
@@ -207,6 +278,7 @@ fn run_fuzz_sequence(
                 );
             }
         }
+        fulfill_pending_pruned_mount(&mut state, &mut contents);
         draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
         assert_tui_invariants(&state)?;
 

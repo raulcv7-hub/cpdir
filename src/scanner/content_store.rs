@@ -69,7 +69,7 @@ pub fn release_large_unselected_contents<S: BuildHasher>(
     released
 }
 
-/// Reloads from disk any selected text file whose buffer was previously released from RAM.
+/// Reloads from disk any reachable selected text file whose buffer was released from RAM.
 ///
 /// # Errors
 ///
@@ -81,12 +81,13 @@ pub fn hydrate_selected_contents<S: BuildHasher>(
     contents: &mut HashMap<NodeId, String, S>,
     max_file_bytes: u64,
 ) -> Result<(), ContentHydrationError> {
+    let reachable = tree.reachable_mask(false);
     let pending: Vec<(NodeId, String)> = tree
         .nodes()
         .iter()
         .enumerate()
         .filter_map(|(idx, node)| match &node.kind {
-            NodeKind::TextFile(file) if file.state.is_selected() => {
+            NodeKind::TextFile(file) if reachable[idx] && file.state.is_selected() => {
                 let id = NodeId(idx);
                 (!contents.contains_key(&id)).then(|| (id, node.rel_path.clone()))
             }

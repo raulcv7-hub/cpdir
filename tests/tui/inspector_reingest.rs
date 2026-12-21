@@ -4,10 +4,10 @@ use cpdir::application::analyze_tree_contents;
 use cpdir::domain::InspectorTab;
 use cpdir::output::render_strict_xml;
 use cpdir::scanner::{ScanConfig, rescan_pruned_dir, scan_pruned_dir_lazy};
-use cpdir::tui::TuiAppState;
+use cpdir::tui::{TuiAppState, handle_key_event};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use ratatui::crossterm::event::KeyCode;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::common::scan_helpers::scan_and_analyze;
 use crate::common::tui_harness::{draw_and_dump, move_cursor_to, press_key};
@@ -171,6 +171,40 @@ fn tui_pruned_dir_toggle_hides_internal_binaries_and_unmounts_cleanly() {
             .iter()
             .any(|r| state.tree().nodes()[r.node_id.index()].rel_path == ".git")
     );
+}
+
+#[test]
+fn tui_ctrl_z_after_unmount_pruned_dir_keeps_detached_nodes_unselected() {
+    let ws = WorkspaceBuilder::new();
+    ws.write_text("src/main.rs", "fn main() {}\n");
+    ws.write_text(".git/config", "[core]\n");
+
+    let scan = scan_and_analyze(&ws);
+    let mut state = TuiAppState::new(scan.tree, false);
+
+    press_key(&mut state, KeyCode::Char('3'));
+    press_key(&mut state, KeyCode::Char(' '));
+    let rel = state.take_pending_reingest().expect("mount .git");
+    let sub = scan_pruned_dir_lazy(ws.root(), &rel, &ScanConfig::default(), 2_000).expect("lazy");
+    state.apply_reingested_dir(&rel, sub.tree, sub.truncated);
+
+    // Select `.git/config`, deselect it, unmount `.git`, then hit Ctrl+Z.
+    press_key(&mut state, KeyCode::Esc);
+    move_cursor_to(&mut state, ".git");
+    press_key(&mut state, KeyCode::Char('f'));
+    move_cursor_to(&mut state, ".git/config");
+    press_key(&mut state, KeyCode::Char(' '));
+    press_key(&mut state, KeyCode::Char(' '));
+
+    press_key(&mut state, KeyCode::Char('3'));
+    press_key(&mut state, KeyCode::Char(' '));
+
+    handle_key_event(
+        &mut state,
+        KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL),
+    );
+    assert!(!state.has_uncounted_selected_files());
+    assert_eq!(state.metrics().counts.read_files, 1);
 }
 
 #[test]
