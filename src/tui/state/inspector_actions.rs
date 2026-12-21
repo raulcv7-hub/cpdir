@@ -17,6 +17,18 @@ impl TuiAppState {
         );
     }
 
+    /// Cycles focus across all five workspace panes (`Tree <-> Excluded <-> Discarded <-> Secrets <-> Git`).
+    pub fn cycle_inspector_tab(&mut self, forward: bool) {
+        self.modal = ActiveModal::None;
+        let next = if forward {
+            self.focus.focused().next()
+        } else {
+            self.focus.focused().prev()
+        };
+        self.focus
+            .set_focused_and_refresh(next, &self.tree, &self.metrics);
+    }
+
     /// Sets the highlighted entry index inside the active list panel.
     pub fn set_inspector_cursor(&mut self, cursor: usize) {
         if let Some(ins) = self.focus.active_panel_mut() {

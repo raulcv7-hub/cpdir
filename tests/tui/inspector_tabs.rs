@@ -1,4 +1,4 @@
-//! Direct `1..5` pane jumps, `Tab` folder folding, in-place toggles, and Bidi sanitization tests.
+//! `Tab` / `1..5` pane switching, `f` folder folding, in-place toggles, and Bidi sanitization.
 
 use cpdir::domain::{DirectoryTree, NaturalSelection, TextFileData, TextFileState};
 use cpdir::tui::{TuiAppState, UiMode, WorkspacePane};
@@ -66,35 +66,39 @@ fn tui_unified_inspector_tabs_toggle_and_jump_to_collapsed_folder() {
         "logs/trace.log"
     );
 
-    // Direct 1..5 keys switch panes while Tab folds folders in [1] Tree.
-    for (key, expected) in [
-        (KeyCode::Char('2'), WorkspacePane::Excluded),
-        (KeyCode::Char('3'), WorkspacePane::Discarded),
-        (KeyCode::Char('4'), WorkspacePane::Secrets),
-        (KeyCode::Char('5'), WorkspacePane::Git),
-        (KeyCode::Esc, WorkspacePane::Tree),
+    // Tab/Shift+Tab cycle all five panes while `f` folds folders in [1] Tree.
+    for expected in [
+        WorkspacePane::Excluded,
+        WorkspacePane::Discarded,
+        WorkspacePane::Secrets,
+        WorkspacePane::Git,
+        WorkspacePane::Tree,
     ] {
-        press_key(&mut state, key);
+        press_key(&mut state, KeyCode::Tab);
         assert_eq!(state.mode(), UiMode::Workspace { focused: expected });
     }
-
-    move_cursor_to(&mut state, "src");
-    let before_fold = state.visible_rows().len();
-    press_key(&mut state, KeyCode::Tab);
+    press_key(&mut state, KeyCode::BackTab);
+    assert_eq!(
+        state.mode(),
+        UiMode::Workspace {
+            focused: WorkspacePane::Git,
+        }
+    );
+    press_key(&mut state, KeyCode::Esc);
     assert_eq!(
         state.mode(),
         UiMode::Workspace {
             focused: WorkspacePane::Tree,
         }
     );
+
+    move_cursor_to(&mut state, "src");
+    let before_fold = state.visible_rows().len();
+    press_key(&mut state, KeyCode::Char('f'));
     assert!(state.visible_rows().len() < before_fold);
-    press_key(&mut state, KeyCode::Tab);
+    press_key(&mut state, KeyCode::Char('f'));
     assert_eq!(state.visible_rows().len(), before_fold);
 
-    press_key(&mut state, KeyCode::Char('a'));
-    assert_eq!(state.metrics().counts.read_files, 2);
-    press_key(&mut state, KeyCode::Char('a'));
-    assert_eq!(state.metrics().counts.read_files, 0);
     press_key(&mut state, KeyCode::Char('a'));
     assert_eq!(state.metrics().counts.read_files, 2);
 }

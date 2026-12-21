@@ -121,6 +121,7 @@ fn handle_footer_click(
                 FooterButtonAction::Fold => state.toggle_expand_at_cursor(),
                 FooterButtonAction::ToggleAll => state.toggle_all_selection(),
                 FooterButtonAction::RevealEntry => state.jump_to_inspector_entry(),
+                FooterButtonAction::NextPane => state.cycle_inspector_tab(true),
                 FooterButtonAction::Help => state.toggle_help(),
                 FooterButtonAction::Quit => {
                     if state.focused_pane() == WorkspacePane::Tree {

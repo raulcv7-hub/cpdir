@@ -87,14 +87,9 @@ pub(super) fn render_footer(
         }
     }
 
-    if density.is_wide() {
-        let extra = if state.focused_pane() == WorkspacePane::Git {
-            "  1-5 Pane  ←→ Mode  ↑↓ Scroll"
-        } else {
-            "  1-5 Pane"
-        };
+    if state.focused_pane() == WorkspacePane::Git && density.is_wide() {
         spans.push(Span::styled(
-            extra,
+            "  ←→ Mode  ↑↓ Scroll",
             Style::new().fg(Color::Rgb(140, 145, 155)),
         ));
     }
@@ -119,6 +114,12 @@ fn build_footer_hints(state: &TuiAppState, density: KeybarDensity) -> Vec<Footer
 
     push_pane_hints(&mut hints, focused, density, undo_fg);
 
+    hints.push(FooterHint {
+        key: "[Tab]",
+        label: if density.is_wide() { " Next" } else { "" },
+        fg: Color::Rgb(140, 185, 255),
+        action: FooterButtonAction::NextPane,
+    });
     hints.push(FooterHint {
         key: "[?]",
         label: if density.is_wide() { " Help" } else { "" },
@@ -159,11 +160,7 @@ fn push_pane_hints(
                 action: FooterButtonAction::ToggleSel,
             });
             hints.push(FooterHint {
-                key: if density.is_wide() {
-                    "[Tab/f]"
-                } else {
-                    "[Tab]"
-                },
+                key: "[f/F]",
                 label: if density.show_medium() { " Fold" } else { "" },
                 fg: Color::Rgb(245, 210, 75),
                 action: FooterButtonAction::Fold,

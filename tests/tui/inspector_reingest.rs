@@ -141,7 +141,7 @@ fn tui_pruned_dir_toggle_hides_internal_binaries_and_unmounts_cleanly() {
     // Select `.git/config` from the tree, then uncheck `.git` in Discarded -> clears selection.
     press_key(&mut state, KeyCode::Esc);
     move_cursor_to(&mut state, ".git");
-    press_key(&mut state, KeyCode::Tab);
+    press_key(&mut state, KeyCode::Char('f'));
     move_cursor_to(&mut state, ".git/config");
     press_key(&mut state, KeyCode::Char(' '));
     assert_eq!(state.metrics().counts.read_files, 2);
