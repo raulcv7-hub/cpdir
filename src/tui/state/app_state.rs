@@ -1,14 +1,11 @@
-//! Core TUI state coordinating directory metrics, navigation, undo history, and modals.
+//! Core TUI state coordinating directory metrics, navigation, undo history, and revisions.
 
 use std::collections::VecDeque;
 
-use crate::config::limits::MASSIVE_CONTEXT_WARN_THRESHOLD;
 use crate::domain::{DirectoryTree, NodeKind, SelectionSnapshot, TreeMetrics, VisibleRow};
 use crate::tui::state::context_tokens::ContextTokenState;
 use crate::tui::state::inspector::InspectorState;
-use crate::tui::state::modes::{
-    ActiveModal, AppExitAction, CopyReport, MemoryProvenance, PendingLazyDir, UiMode,
-};
+use crate::tui::state::modes::{ActiveModal, AppExitAction, MemoryProvenance, PendingLazyDir};
 use crate::tui::state::tree_nav::TreeNavigator;
 
 const MAX_UNDO_STEPS: usize = 50;
@@ -25,7 +22,7 @@ pub struct TuiAppState {
     pub(super) pending_reingest: Option<String>,
     pub(super) pending_lazy_dir: Option<PendingLazyDir>,
     pub(super) modal: ActiveModal,
-    exit_action: Option<AppExitAction>,
+    pub(super) exit_action: Option<AppExitAction>,
     selection_revision: u64,
 }
 
@@ -122,24 +119,6 @@ impl TuiAppState {
         self.memory_provenance = provenance;
     }
 
-    /// Returns the post-copy statistics report while [`UiMode::CopySuccess`] is active.
-    #[must_use]
-    pub fn copy_report(&self) -> Option<&CopyReport> {
-        match &self.modal {
-            ActiveModal::CopySuccess(report) => Some(report.as_ref()),
-            _ => None,
-        }
-    }
-
-    /// Returns the error message while [`UiMode::CopyError`] is active.
-    #[must_use]
-    pub fn copy_error(&self) -> Option<&str> {
-        match &self.modal {
-            ActiveModal::CopyError(msg) => Some(msg.as_str()),
-            _ => None,
-        }
-    }
-
     /// Returns `true` when at least one selection change can be undone via `Ctrl+Z`.
     #[must_use]
     pub fn can_undo(&self) -> bool {
@@ -161,18 +140,6 @@ impl TuiAppState {
     #[must_use]
     pub const fn overhead_fingerprint(&self) -> u64 {
         self.selection_revision
-    }
-
-    /// Returns the current UI mode (main tree or active overlay/modal).
-    #[must_use]
-    pub const fn mode(&self) -> UiMode {
-        self.modal.to_ui_mode()
-    }
-
-    /// Returns the exit decision once the user confirms or cancels.
-    #[must_use]
-    pub const fn exit_action(&self) -> Option<AppExitAction> {
-        self.exit_action
     }
 
     /// Returns `true` if an on-demand pruned directory re-ingest has been requested.
@@ -203,65 +170,6 @@ impl TuiAppState {
     /// Returns and clears any pending lazy-ignored directory enumeration request.
     pub fn take_pending_lazy_dir(&mut self) -> Option<PendingLazyDir> {
         self.pending_lazy_dir.take()
-    }
-
-    /// Toggles the `?` quick-reference help modal overlay.
-    pub fn toggle_help(&mut self) {
-        self.modal = match self.modal {
-            ActiveModal::Help => ActiveModal::None,
-            _ => ActiveModal::Help,
-        };
-    }
-
-    /// Returns from any modal dialog or panel view back to the main tree view.
-    pub fn close_modal(&mut self) {
-        self.modal = ActiveModal::None;
-    }
-
-    /// Initiates clipboard copy, gating on empty selection, secrets, or massive payloads.
-    pub fn request_copy(&mut self) {
-        let counts = self.metrics.counts;
-        if counts.read_files == 0 {
-            self.modal = ActiveModal::ConfirmEmptyCopy;
-        } else if counts.active_secret_files > 0 {
-            self.modal = ActiveModal::ConfirmSecrets {
-                active_secret_files: counts.active_secret_files,
-            };
-        } else if counts.selected_tokens > MASSIVE_CONTEXT_WARN_THRESHOLD {
-            self.modal = ActiveModal::ConfirmMassive {
-                selected_tokens: counts.selected_tokens,
-                read_files: counts.read_files,
-            };
-        } else {
-            self.exit_action = Some(AppExitAction::CopyToClipboard);
-        }
-    }
-
-    /// Confirms copying to clipboard from any confirmation or retry modal.
-    pub const fn confirm_copy_anyway(&mut self) {
-        self.exit_action = Some(AppExitAction::CopyToClipboard);
-    }
-
-    /// Transitions into the persistent post-copy summary modal after a successful clipboard write.
-    pub fn show_copy_success(&mut self, report: CopyReport) {
-        self.exit_action = None;
-        self.modal = ActiveModal::CopySuccess(Box::new(report));
-    }
-
-    /// Transitions into a recoverable copy error dialog without discarding user selections.
-    pub fn show_copy_error(&mut self, message: impl Into<String>) {
-        self.exit_action = None;
-        self.modal = ActiveModal::CopyError(message.into());
-    }
-
-    /// Dismisses the post-copy summary modal and signals clean exit.
-    pub const fn dismiss_after_copy(&mut self) {
-        self.exit_action = Some(AppExitAction::Dismissed);
-    }
-
-    /// Cancels and exits the TUI without touching the clipboard.
-    pub const fn cancel_exit(&mut self) {
-        self.exit_action = Some(AppExitAction::Cancelled);
     }
 
     /// Recomputes metrics and visible rows after external tree hydration or node discards.

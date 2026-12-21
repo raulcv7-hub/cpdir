@@ -10,7 +10,8 @@ use ratatui::widgets::{
 
 use crate::tui::input::layout::{TuiViewportAreas, tree_screen_chunks};
 use crate::tui::state::TuiAppState;
-use crate::tui::view::tree_chrome::{render_footer, render_header};
+use crate::tui::view::footer_bar::render_footer;
+use crate::tui::view::tree_chrome::render_header;
 use crate::tui::view::tree_row::build_tree_row_line;
 
 /// Renders the 1-line header summary, scrollable tree, and key bar without retaining hit-boxes.

@@ -3,12 +3,14 @@
 mod badges;
 mod confirm_modals;
 mod copy_modals;
+mod footer_bar;
 mod git_panel;
 mod help_modal;
 mod inspector_modal;
 mod inspector_row;
 mod inspector_tabs;
 pub mod loading_view;
+mod summary_box;
 mod text_fit;
 pub mod theme;
 mod tree_chrome;

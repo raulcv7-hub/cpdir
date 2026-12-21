@@ -5,6 +5,7 @@ mod context_tokens;
 mod git_actions;
 pub mod inspector;
 mod inspector_actions;
+mod modal_actions;
 pub mod modes;
 mod tree_actions;
 pub mod tree_nav;
