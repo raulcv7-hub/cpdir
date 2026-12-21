@@ -15,7 +15,7 @@ cpdir install
 cpdir install --export-reg cpdir-menu.reg
 ```
 
-You can remove it cleanly anytime with `cpdir uninstall`, adding `--yes` in scripts to skip the confirmation prompt. Explorer also wraps drive roots like `C:\` in awkward quotes when launching shell tools, and `cpdir` normalizes those automatically.
+You can remove just the Explorer menu entry anytime with `cpdir uninstall`, adding `--yes` in scripts to skip the confirmation prompt. Explorer also wraps drive roots like `C:\` in awkward quotes when launching shell tools, and `cpdir` normalizes those automatically.
 
 ## Step 1B: Open straight from any terminal
 
@@ -34,6 +34,18 @@ Passing `--` lets you open a folder literally named `install` or `uninstall` ins
 Startup stays fast even in huge repositories because ignored files are never opened or tokenized on launch. Build caches and dependencies such as `.git`, `node_modules`, `target`, and `.venv` are pruned up front, while large ignored directories like `outputs/` stay collapsed right inside `[1] Tree` so you can expand them and pull in a single file whenever you need it.
 
 Ignore rules follow `.ignore` first, then `.repomixignore`, then `.gitignore`. A `!` rule inside `.ignore` or `.repomixignore` rescues files matched by `.gitignore`, and opening `cpdir` inside a subfolder of a Git repo automatically inherits ignore rules from parent folders up to the repo root.
+
+## Updating and uninstalling
+
+Keep using whichever install method you chose originally (`install-windows.ps1` or `cargo install cpdir-cli --locked`) so two copies do not shadow each other in your `PATH`. The installer automatically refreshes an existing Explorer context-menu entry if one is already registered and warns if a duplicate `cpdir.exe` exists elsewhere.
+
+From a cloned repo, you can remove both the installed binary and Explorer Registry keys cleanly in one step:
+
+```powershell
+.\scripts\install-windows.ps1 -Uninstall
+```
+
+Then run `.\scripts\install-windows.ps1` (add `-WithContextMenu` to register Explorer integration, or `-UseCargoInstall` to install into `.cargo\bin`) for a clean reinstall.
 
 ## Reviewing and tweaking before copying
 

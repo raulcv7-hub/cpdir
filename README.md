@@ -26,7 +26,7 @@ Or install from crates.io with Rust:
 cargo install cpdir-cli --locked
 ```
 
-Run `cpdir` inside any project folder, or pass a path like `cpdir C:\work\api`. If you also want a right-click entry under Windows Explorer's Show more options menu, run `cpdir install` once to register it under your user account without admin rights.
+Stick to one install method so the two binary paths do not shadow each other when updating. Run `cpdir` inside any project folder, or pass a path like `cpdir C:\work\api`. For Explorer integration, updates, and clean removal, see [the workflow guide](docs/workflow.md).
 
 ## Why cpdir stays fast and safe
 
@@ -38,7 +38,7 @@ Files over 50,000 tokens start deselected so a giant JSON dump never blows your 
 
 ## Documentation
 
-- [How to use cpdir](docs/workflow.md) — Launching from Explorer or a terminal, reviewing what goes in, and pasting into any chat.
+- [How to use cpdir](docs/workflow.md) — Launching from Explorer or a terminal, reviewing what goes in, updating, and pasting into any chat.
 - [TUI and XML reference](docs/tui-and-xml.md) — Panel layouts, keyboard and mouse controls, color cues, limits, and the XML schema.
 - [Architecture](docs/architecture.md) — Arena tree design, lazy scanning, terminal guards, and Git process isolation.
 
