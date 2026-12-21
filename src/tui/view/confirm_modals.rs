@@ -6,10 +6,9 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph, Wrap};
 
-use crate::domain::{NodeId, NodeKind, format_token_count};
+use crate::domain::{DirectoryTree, NodeId, NodeKind, format_token_count};
 use crate::tui::input::layout::{DialogButtonAction, TuiViewportAreas};
 use crate::tui::state::TuiAppState;
-use crate::tui::view::summary_box::collect_top_heavy_entries;
 use crate::tui::view::theme::{sanitize_tui_label, secret_marker_style, secret_rule_label};
 
 const MAX_MODAL_SECRET_PATHS: usize = 5;
@@ -130,7 +129,7 @@ pub(super) fn render_confirm_massive_modal(
     read_files: usize,
     layout: &mut TuiViewportAreas,
 ) {
-    let heavy = collect_top_heavy_entries(state, MAX_MODAL_HEAVY_ENTRIES);
+    let heavy = collect_top_heavy_entries(state);
     let extra_rows = u16::try_from(heavy.len()).unwrap_or(3);
     let popup = centered_fixed_rect(72, 54, 8 + extra_rows, area);
     let block = Block::default()
@@ -279,4 +278,31 @@ pub(super) fn build_dialog_buttons(
         spans.push(Span::raw(label.to_owned()));
     }
     Line::from(spans)
+}
+
+fn collect_top_heavy_entries(state: &TuiAppState) -> Vec<(String, usize)> {
+    let NodeKind::Directory(root) = &state.tree().nodes()[DirectoryTree::ROOT.index()].kind else {
+        return Vec::new();
+    };
+    let mut items: Vec<(String, usize)> = root
+        .children
+        .iter()
+        .filter_map(|&cid| {
+            let tokens = state.metrics().rollups[cid.index()].selected_tokens;
+            if tokens == 0 {
+                return None;
+            }
+            let node = &state.tree().nodes()[cid.index()];
+            let clean = sanitize_tui_label(&node.name);
+            let label = if matches!(node.kind, NodeKind::Directory(_)) {
+                format!("{clean}/")
+            } else {
+                clean
+            };
+            Some((label, tokens))
+        })
+        .collect();
+    items.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    items.truncate(MAX_MODAL_HEAVY_ENTRIES);
+    items
 }

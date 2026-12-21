@@ -49,6 +49,33 @@ pub fn rescan_pruned_dir(
     )
 }
 
+/// Scans `pruned_rel_path` metadata without reading or tokenizing files until user selection.
+///
+/// # Errors
+///
+/// Returns [`ScanError`] if the target directory no longer exists or root enumeration fails.
+pub fn scan_pruned_dir_lazy(
+    root: &Path,
+    pruned_rel_path: &str,
+    config: &ScanConfig,
+    max_entries: usize,
+) -> Result<RescanOutcome, ScanError> {
+    rescan_subtree_with_policy(
+        root,
+        pruned_rel_path,
+        config,
+        WalkPolicy {
+            max_entries: Some(max_entries),
+            ignored_dirs: IgnoredDirPolicy::DeferVisibleAbove(DEFAULT_IGNORED_DIR_PRUNE_THRESHOLD),
+            rel_prefix: pruned_rel_path,
+            mark_pruned: true,
+            expand_included_dirs: false,
+            expand_ignored_dirs: false,
+        },
+        false,
+    )
+}
+
 /// Enumerates a previously deferred [`crate::domain::DirLoadState::LazyIgnored`] directory up to
 /// `max_entries` while keeping ignored files unselected and deferring nested huge subdirectories.
 ///

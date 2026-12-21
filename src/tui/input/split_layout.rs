@@ -12,9 +12,6 @@ pub const SPLIT_MIN_WIDTH: u16 = 95;
 /// Minimum terminal rows required to activate the two-column split dashboard.
 pub const SPLIT_MIN_HEIGHT: u16 = 24;
 
-const SUMMARY_BOX_HEIGHT: u16 = 5;
-const NARROW_SUMMARY_HEIGHT: u16 = 4;
-
 /// Computed pane rectangles for the wide split dashboard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SplitAreas {
@@ -23,7 +20,6 @@ pub(crate) struct SplitAreas {
     pub(crate) discarded: Rect,
     pub(crate) secrets: Rect,
     pub(crate) git: Rect,
-    pub(crate) summary: Rect,
 }
 
 impl SplitAreas {
@@ -43,7 +39,6 @@ impl SplitAreas {
 pub(crate) struct NarrowAreas {
     pub(crate) tabs: Rect,
     pub(crate) main: Rect,
-    pub(crate) summary: Rect,
 }
 
 /// Returns `true` when `area` is large enough for the two-column split dashboard.
@@ -69,31 +64,14 @@ pub(crate) fn compute_split_areas(body: Rect, focused: WorkspacePane) -> SplitAr
         discarded: rows[1],
         secrets: rows[2],
         git: rows[3],
-        summary: rows[4],
     }
 }
 
 pub(crate) fn compute_narrow_areas(body: Rect) -> NarrowAreas {
-    // Keep narrow summary hidden below 16 body rows so the active list stays usable.
-    if body.height >= 16 {
-        let rows = Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Min(5),
-            Constraint::Length(NARROW_SUMMARY_HEIGHT),
-        ])
-        .split(body);
-        NarrowAreas {
-            tabs: rows[0],
-            main: rows[1],
-            summary: rows[2],
-        }
-    } else {
-        let rows = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(body);
-        NarrowAreas {
-            tabs: rows[0],
-            main: rows[1],
-            summary: Rect::default(),
-        }
+    let rows = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(body);
+    NarrowAreas {
+        tabs: rows[0],
+        main: rows[1],
     }
 }
 
@@ -146,18 +124,16 @@ pub(crate) fn git_preview_line_count(state: &TuiAppState) -> usize {
     lines
 }
 
-fn right_box_heights(total: u16, focused: WorkspacePane) -> [u16; 5] {
-    let summary = SUMMARY_BOX_HEIGHT.min(total);
-    let avail = total.saturating_sub(summary);
+fn right_box_heights(total: u16, focused: WorkspacePane) -> [u16; 4] {
     match focused {
         WorkspacePane::Tree => {
-            let base = (avail / 5).max(3);
+            let base = (total / 5).max(3);
             let top_sum = base.saturating_mul(3);
-            [base, base, base, avail.saturating_sub(top_sum), summary]
+            [base, base, base, total.saturating_sub(top_sum)]
         }
-        WorkspacePane::Excluded => [avail.saturating_sub(9), 3, 3, 3, summary],
-        WorkspacePane::Discarded => [3, avail.saturating_sub(9), 3, 3, summary],
-        WorkspacePane::Secrets => [3, 3, avail.saturating_sub(9), 3, summary],
-        WorkspacePane::Git => [3, 3, 3, avail.saturating_sub(9), summary],
+        WorkspacePane::Excluded => [total.saturating_sub(9), 3, 3, 3],
+        WorkspacePane::Discarded => [3, total.saturating_sub(9), 3, 3],
+        WorkspacePane::Secrets => [3, 3, total.saturating_sub(9), 3],
+        WorkspacePane::Git => [3, 3, 3, total.saturating_sub(9)],
     }
 }

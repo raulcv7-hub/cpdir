@@ -66,15 +66,21 @@ pub(super) fn compute_selected_xml_delta(
     isize::try_from(wrapper_tok).unwrap_or(isize::MAX)
 }
 
-pub(super) fn compute_xml_overhead_tokens(
+pub(super) fn count_xml_envelope_tokens(
     tree: &DirectoryTree,
     abs_root_path: Option<&str>,
-    xml_file_deltas: &HashMap<NodeId, isize>,
 ) -> Result<usize, AppError> {
     let counter = TokenCounter::o200k().map_err(AppError::Tokens)?;
     let envelope = render_xml_structure_envelope(tree, abs_root_path);
-    let envelope_tokens = counter.count(&envelope);
+    Ok(counter.count(&envelope))
+}
 
+pub(super) fn combine_xml_overhead_tokens(
+    tree: &DirectoryTree,
+    envelope_tokens: usize,
+    xml_file_deltas: &HashMap<NodeId, isize>,
+) -> Result<usize, AppError> {
+    let counter = TokenCounter::o200k().map_err(AppError::Tokens)?;
     let mut net_delta: isize = 0;
     for (idx, node) in tree.nodes().iter().enumerate() {
         if let NodeKind::TextFile(file) = &node.kind

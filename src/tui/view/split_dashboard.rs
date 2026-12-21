@@ -12,7 +12,6 @@ use crate::tui::state::{TuiAppState, WorkspacePane};
 use crate::tui::view::git_panel::render_git_box;
 use crate::tui::view::inspector_tabs::render_narrow_tab_bar;
 use crate::tui::view::panel_box::{PanelBoxSpec, render_panel_box};
-use crate::tui::view::summary_box::{render_compact_summary, render_summary_box};
 use crate::tui::view::tree_view::render_tree_panel;
 
 pub(super) fn render_workspace_body(
@@ -70,7 +69,6 @@ pub(super) fn render_workspace_body(
             focused == WorkspacePane::Git,
             layout,
         );
-        render_summary_box(frame, split.summary, state);
         return;
     }
 
@@ -102,9 +100,5 @@ pub(super) fn render_workspace_body(
         WorkspacePane::Git => {
             render_git_box(frame, narrow.main, state, true, layout);
         }
-    }
-
-    if narrow.summary.height > 0 {
-        render_compact_summary(frame, narrow.summary, state);
     }
 }

@@ -27,7 +27,6 @@ pub(crate) enum FooterButtonAction {
     Fold,
     ToggleAll,
     RevealEntry,
-    NextPane,
     Help,
     Quit,
 }

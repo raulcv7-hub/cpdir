@@ -119,12 +119,12 @@ fn tui_mouse_split_pane_and_row_clicks() {
         }
     );
 
-    // Clicking the read-only Summary card below [5] Git keeps focus unchanged.
-    assert!(!click_left(&mut state, &layout, 90, 20));
+    let git_rect = layout.inspector_tab_rect(InspectorTab::Git);
+    assert!(click_left(&mut state, &layout, git_rect.x + 1, git_rect.y));
     assert_eq!(
         state.mode(),
         UiMode::Workspace {
-            focused: WorkspacePane::Discarded,
+            focused: WorkspacePane::Git,
         }
     );
 

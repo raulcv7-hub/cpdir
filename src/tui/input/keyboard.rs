@@ -1,4 +1,4 @@
-//! Pure non-Vim keyboard dispatcher with unified `Space` toggle and dedicated `c` copy.
+//! Pure non-Vim keyboard dispatcher with `Tab`/`f` fold, `Space` toggle, `1..5` panes, and `c` copy.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
@@ -57,9 +57,7 @@ fn handle_tree_key(state: &mut TuiAppState, code: KeyCode) {
         KeyCode::PageDown => state.nav_mut().page_down(15),
         KeyCode::Right => state.expand_or_enter_at_cursor(),
         KeyCode::Left => state.collapse_or_jump_parent(),
-        KeyCode::Tab => state.cycle_inspector_tab(true),
-        KeyCode::BackTab => state.cycle_inspector_tab(false),
-        KeyCode::Char('f') | KeyCode::Enter => state.toggle_expand_at_cursor(),
+        KeyCode::Tab | KeyCode::Char('f') | KeyCode::Enter => state.toggle_expand_at_cursor(),
         KeyCode::Char('F') => state.toggle_fold_all(),
         KeyCode::Char(' ') => state.toggle_selection_at_cursor(),
         KeyCode::Char('a' | 'A') => state.toggle_all_selection(),
@@ -84,8 +82,6 @@ fn handle_panel_key(state: &mut TuiAppState, pane: WorkspacePane, code: KeyCode)
         KeyCode::PageDown => state.scroll_inspector(15),
         KeyCode::Left if pane == WorkspacePane::Git => state.step_git_history_mode(false),
         KeyCode::Right if pane == WorkspacePane::Git => state.step_git_history_mode(true),
-        KeyCode::Tab => state.cycle_inspector_tab(true),
-        KeyCode::BackTab => state.cycle_inspector_tab(false),
         KeyCode::Char('1') | KeyCode::Esc => state.close_modal(),
         KeyCode::Char('2') => state.open_inspector_tab(InspectorTab::Unread),
         KeyCode::Char('3') => state.open_inspector_tab(InspectorTab::Discarded),

@@ -35,6 +35,23 @@ pub(super) fn build_branch_guides(tree: &DirectoryTree, node_id: NodeId, depth: 
 }
 
 pub(super) fn truncate_to_display_width(text: &str, max_cells: usize) -> String {
+    // Skip per-character Unicode width lookup for plain ASCII paths on every rendered row.
+    if text.is_ascii() {
+        if text.len() <= max_cells {
+            return text.to_owned();
+        }
+        if max_cells == 0 {
+            return String::new();
+        }
+        if max_cells == 1 {
+            return "…".to_owned();
+        }
+        let mut out = String::with_capacity(max_cells + 2);
+        out.push_str(&text[..max_cells - 1]);
+        out.push('…');
+        return out;
+    }
+
     let total_w = Span::raw(text).width();
     if total_w <= max_cells {
         return text.to_owned();

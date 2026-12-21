@@ -1,4 +1,4 @@
-//! Panel tab cycling, in-place toggles, jump-to-tree, and Bidi sanitization tests.
+//! Direct `1..5` pane jumps, `Tab` folder folding, in-place toggles, and Bidi sanitization tests.
 
 use cpdir::domain::{DirectoryTree, NaturalSelection, TextFileData, TextFileState};
 use cpdir::tui::{TuiAppState, UiMode, WorkspacePane};
@@ -7,7 +7,7 @@ use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::KeyCode;
 
 use crate::common::scan_helpers::scan_and_analyze;
-use crate::common::tui_harness::{draw_and_dump, press_key};
+use crate::common::tui_harness::{draw_and_dump, move_cursor_to, press_key};
 use crate::common::workspace::{WorkspaceBuilder, mid_stream_corrupt_utf8_bytes, sample_png_bytes};
 
 #[test]
@@ -66,30 +66,30 @@ fn tui_unified_inspector_tabs_toggle_and_jump_to_collapsed_folder() {
         "logs/trace.log"
     );
 
-    for expected in [
-        WorkspacePane::Excluded,
-        WorkspacePane::Discarded,
-        WorkspacePane::Secrets,
-        WorkspacePane::Git,
-        WorkspacePane::Tree,
+    // Direct 1..5 keys switch panes while Tab folds folders in [1] Tree.
+    for (key, expected) in [
+        (KeyCode::Char('2'), WorkspacePane::Excluded),
+        (KeyCode::Char('3'), WorkspacePane::Discarded),
+        (KeyCode::Char('4'), WorkspacePane::Secrets),
+        (KeyCode::Char('5'), WorkspacePane::Git),
+        (KeyCode::Esc, WorkspacePane::Tree),
     ] {
-        press_key(&mut state, KeyCode::Tab);
+        press_key(&mut state, key);
         assert_eq!(state.mode(), UiMode::Workspace { focused: expected });
     }
-    press_key(&mut state, KeyCode::BackTab);
-    assert_eq!(
-        state.mode(),
-        UiMode::Workspace {
-            focused: WorkspacePane::Git,
-        }
-    );
-    press_key(&mut state, KeyCode::Esc);
+
+    move_cursor_to(&mut state, "src");
+    let before_fold = state.visible_rows().len();
+    press_key(&mut state, KeyCode::Tab);
     assert_eq!(
         state.mode(),
         UiMode::Workspace {
             focused: WorkspacePane::Tree,
         }
     );
+    assert!(state.visible_rows().len() < before_fold);
+    press_key(&mut state, KeyCode::Tab);
+    assert_eq!(state.visible_rows().len(), before_fold);
 
     press_key(&mut state, KeyCode::Char('a'));
     assert_eq!(state.metrics().counts.read_files, 2);

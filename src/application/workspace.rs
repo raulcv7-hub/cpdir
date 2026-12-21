@@ -1,30 +1,31 @@
 //! Injectable workspace session coordinating scan, git, memory persistence, hydration, and copy.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::application::analyze::{
-    analyze_tree_contents, build_git_context_summary, build_initial_tui_state,
-    compute_xml_overhead_tokens, saved_git_mode_from_state,
+    build_git_context_summary, build_initial_tui_state, combine_xml_overhead_tokens,
+    count_xml_envelope_tokens, saved_git_mode_from_state,
 };
 use crate::application::error::{AppError, RunOutcome};
 use crate::application::export::{ExportRequest, export_tree_to_clipboard};
 use crate::application::ingest::{StreamingIngestOutput, scan_and_ingest_streaming};
 use crate::application::reingest::{
-    apply_reingested_contents, auto_load_saved_lazy_dirs, auto_reingest_saved_pruned_dirs,
-    ingest_selected_uncounted,
+    auto_load_saved_lazy_dirs, auto_reingest_saved_pruned_dirs, ingest_selected_uncounted,
 };
 use crate::config::limits::INLINE_CONTENT_CACHE_BYTES;
 use crate::domain::{GitContextSnapshot, GitHistoryMode, NodeId};
 use crate::git::{GitAvailability, GitContextConfig, extract_git_context_status};
 use crate::output::ClipboardWriter;
 use crate::scanner::{
-    ScanConfig, ScanError, release_large_unselected_contents, rescan_pruned_dir,
-    scan_lazy_ignored_dir,
+    ScanConfig, ScanError, release_large_unselected_contents, scan_lazy_ignored_dir,
+    scan_pruned_dir_lazy,
 };
 use crate::state::{MemoryStore, resolve_display_abs_path};
-use crate::tokens::TokenCounter;
 use crate::tui::{AppExitAction, CopyReport, GitUnavailableReason, LoadingProgress, TuiAppState};
+
+const EXACT_ENVELOPE_RECOUNT_MAX_NODES: usize = 800;
 
 /// Imperative session owning loaded file buffers, Git metadata, and persistence adapters.
 #[derive(Debug)]
@@ -33,6 +34,7 @@ pub struct WorkspaceSession {
     display_abs_path: String,
     contents: HashMap<NodeId, String>,
     xml_file_deltas: HashMap<NodeId, isize>,
+    envelope_cache: Cell<Option<(usize, usize)>>,
     git_snapshot: Option<GitContextSnapshot>,
     saved_git_mode: Option<GitHistoryMode>,
     scan_config: ScanConfig,
@@ -95,8 +97,6 @@ impl WorkspaceSession {
                 &scan_config,
                 &prev.overrides,
                 &mut loaded.tree,
-                &mut loaded.contents,
-                &mut loaded.xml_file_deltas,
             );
             auto_load_saved_lazy_dirs(target_dir, &scan_config, &prev.overrides, &mut loaded.tree);
             loaded.tree.apply_overrides(&prev.overrides);
@@ -129,6 +129,7 @@ impl WorkspaceSession {
             display_abs_path: resolve_display_abs_path(target_dir),
             contents: loaded.contents,
             xml_file_deltas: loaded.xml_file_deltas,
+            envelope_cache: Cell::new(None),
             git_snapshot: git_avail.into_option(),
             saved_git_mode,
             scan_config,
@@ -175,13 +176,28 @@ impl WorkspaceSession {
         self.attach_git_availability(state, avail);
     }
 
-    /// Recomputes XML summary, directory structure, and file-tag token overhead for `state`.
+    /// Recomputes XML overhead tokens, caching the structure envelope on large trees (>800 nodes).
     pub fn refresh_xml_overhead(&self, state: &mut TuiAppState) {
-        if let Ok(tokens) = compute_xml_overhead_tokens(
-            state.tree(),
-            Some(self.display_abs_path.as_str()),
-            &self.xml_file_deltas,
-        ) {
+        let node_count = state.tree().nodes().len();
+        let envelope_tokens = match self.envelope_cache.get() {
+            Some((cached_nodes, cached_tok))
+                if node_count > EXACT_ENVELOPE_RECOUNT_MAX_NODES && cached_nodes == node_count =>
+            {
+                cached_tok
+            }
+            _ => {
+                let Ok(tok) =
+                    count_xml_envelope_tokens(state.tree(), Some(self.display_abs_path.as_str()))
+                else {
+                    return;
+                };
+                self.envelope_cache.set(Some((node_count, tok)));
+                tok
+            }
+        };
+        if let Ok(tokens) =
+            combine_xml_overhead_tokens(state.tree(), envelope_tokens, &self.xml_file_deltas)
+        {
             state.set_xml_overhead_tokens(tokens);
         }
     }
@@ -246,20 +262,22 @@ impl WorkspaceSession {
             if let Some(msg) = warn {
                 state.set_inspector_status(msg);
             }
+            self.envelope_cache.set(None);
             self.refresh_xml_overhead(state);
         }
 
         did_work
     }
 
-    /// Executes any pending pruned-directory re-scan requested by the panel view.
+    /// Lazily scans a requested pruned directory without reading or tokenizing its files upfront.
     pub fn reingest_pending(&mut self, state: &mut TuiAppState, max_entries: usize) -> bool {
         let Some(rel_path) = state.take_pending_reingest() else {
             return false;
         };
 
-        let mut sub =
-            match rescan_pruned_dir(&self.target_dir, &rel_path, &self.scan_config, max_entries) {
+        let sub =
+            match scan_pruned_dir_lazy(&self.target_dir, &rel_path, &self.scan_config, max_entries)
+            {
                 Ok(res) => res,
                 Err(err) => {
                     state.set_inspector_status(format!("Failed to load {rel_path}/: {err}"));
@@ -267,26 +285,11 @@ impl WorkspaceSession {
                 }
             };
 
-        if let Err(err) = analyze_tree_contents(&mut sub.tree, &sub.contents) {
-            state.set_inspector_status(format!("Failed to analyze {rel_path}/: {err}"));
-            return true;
-        }
-
-        let counter = TokenCounter::o200k().ok();
-        if let Some(outcome) = state.apply_reingested_dir(&rel_path, sub.tree, sub.truncated) {
-            apply_reingested_contents(
-                state.tree(),
-                &outcome,
-                &mut sub.contents,
-                &mut self.contents,
-                &mut self.xml_file_deltas,
-                counter,
-            );
-            let _ = release_large_unselected_contents(
-                state.tree(),
-                &mut self.contents,
-                INLINE_CONTENT_CACHE_BYTES,
-            );
+        if state
+            .apply_reingested_dir(&rel_path, sub.tree, sub.truncated)
+            .is_some()
+        {
+            self.envelope_cache.set(None);
             self.refresh_xml_overhead(state);
         }
         true

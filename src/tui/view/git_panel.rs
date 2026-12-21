@@ -1,4 +1,4 @@
-//! Always-visible `[5] Git` box showing history pills, snapshot preview, and diagnostics.
+//! Always-visible `[5] Git` box with O(viewport) windowed preview and availability diagnostics.
 
 use ratatui::Frame;
 use ratatui::layout::{Margin, Rect};
@@ -9,8 +9,9 @@ use ratatui::widgets::{
 };
 
 use crate::config::limits::DEFAULT_GIT_RECENT_COMMIT_PRESET;
-use crate::domain::{GitDiffStat, GitHistoryMode};
+use crate::domain::{GitContextSnapshot, GitDiffStat, GitHistoryMode};
 use crate::tui::input::layout::TuiViewportAreas;
+use crate::tui::input::split_layout::git_preview_line_count;
 use crate::tui::state::{GitContextSummary, GitUnavailableReason, TuiAppState};
 use crate::tui::view::theme::{format_token_count, sanitize_tui_label};
 use crate::tui::view::tree_chrome::span_width;
@@ -47,28 +48,24 @@ pub(super) fn render_git_box(
     if !has_git {
         let inner = block.inner(area);
         frame.render_widget(block, area);
-        let lines = unavailable_git_lines(state);
-        frame.render_widget(Paragraph::new(lines), inner);
+        frame.render_widget(Paragraph::new(unavailable_git_lines(state)), inner);
         return;
     }
 
-    let summary = state.git_summary().cloned().unwrap_or_default();
+    let fallback_summary = GitContextSummary::default();
+    let summary = state.git_summary().unwrap_or(&fallback_summary);
     let active_mode = state.git_history_mode();
     let inner = area.inner(Margin {
         vertical: 1,
         horizontal: 1,
     });
-    let (pill_line, pill_rects) = build_git_pill_line(inner, &summary, active_mode);
-
-    let mut lines = vec![pill_line, Line::raw("")];
-    append_snapshot_lines(&mut lines, state, &summary, active_mode);
-
-    let total = lines.len();
+    let total = git_preview_line_count(state);
     let view_h = usize::from(inner.height);
     let max_start = total.saturating_sub(view_h);
     let start = state.git_scroll().min(max_start);
     let end = start.saturating_add(view_h).min(total);
 
+    let (pill_line, pill_rects) = build_git_pill_line(inner, summary, active_mode);
     if start == 0 && view_h >= 1 {
         layout.git_mode_rects = pill_rects;
     }
@@ -77,12 +74,25 @@ pub(super) fn render_git_box(
         layout.inspector_scroll_top = start;
     }
 
+    // Format and sanitize only the rows inside the active viewport window.
+    let mut visible = Vec::with_capacity(end.saturating_sub(start));
+    let mut pill_opt = Some(pill_line);
+    for idx in start..end {
+        if idx == 0
+            && let Some(line) = pill_opt.take()
+        {
+            visible.push(line);
+        } else {
+            visible.push(render_git_row(idx, state, summary, active_mode));
+        }
+    }
+
     let counter = format!(" {} of {total} ", start + 1);
     block = block.title_bottom(
         Line::styled(counter, Style::new().fg(Color::Rgb(140, 145, 155))).right_aligned(),
     );
     frame.render_widget(block, area);
-    frame.render_widget(Paragraph::new(lines[start..end].to_vec()), inner);
+    frame.render_widget(Paragraph::new(visible), inner);
 
     if total > view_h && view_h >= 2 && area.height >= 5 {
         let mut sb_state = ScrollbarState::new(max_start + 1).position(start);
@@ -98,6 +108,150 @@ pub(super) fn render_git_box(
             }),
             &mut sb_state,
         );
+    }
+}
+
+fn render_git_row(
+    idx: usize,
+    state: &TuiAppState,
+    summary: &GitContextSummary,
+    active_mode: GitHistoryMode,
+) -> Line<'static> {
+    if idx == 1 {
+        return Line::raw("");
+    }
+    if idx == 2 {
+        let head = summary.head_sha.as_deref().unwrap_or("unborn");
+        return Line::styled(
+            format!(
+                "  HEAD: {} @ {head}  ({} commit(s){})",
+                sanitize_tui_label(&summary.branch),
+                summary.commit_count,
+                if summary.history_truncated {
+                    ", fallback to 50"
+                } else {
+                    ""
+                }
+            ),
+            Style::new()
+                .fg(Color::Rgb(115, 200, 255))
+                .add_modifier(Modifier::BOLD),
+        );
+    }
+    let Some(snap) = state.git_snapshot() else {
+        return Line::raw("  (Git snapshot preview unavailable)");
+    };
+    if active_mode == GitHistoryMode::Off {
+        return Line::styled(
+            "  <git_context> omitted on copy",
+            Style::new()
+                .fg(Color::Rgb(140, 145, 155))
+                .add_modifier(Modifier::DIM),
+        );
+    }
+    resolve_snapshot_row(idx - 3, snap, active_mode)
+}
+
+fn resolve_snapshot_row(
+    mut offset: usize,
+    snap: &GitContextSnapshot,
+    active_mode: GitHistoryMode,
+) -> Line<'static> {
+    if !snap.branches.is_empty() {
+        let len = 2 + snap.branches.len();
+        if offset < len {
+            return format_branch_section(offset, snap);
+        }
+        offset -= len;
+    }
+
+    let wt_rows = snap.working_tree_lines.len().max(1);
+    let wt_section_len = 2 + wt_rows + snap.working_diff_numstat.len();
+    if offset < wt_section_len {
+        return format_working_tree_section(offset, snap, wt_rows);
+    }
+    offset -= wt_section_len;
+
+    format_commit_section(offset, snap, active_mode)
+}
+
+fn format_branch_section(offset: usize, snap: &GitContextSnapshot) -> Line<'static> {
+    match offset {
+        0 => Line::raw(""),
+        1 => section_title("Branches"),
+        i => {
+            let b = &snap.branches[i - 2];
+            let mark = if b.is_current { '*' } else { ' ' };
+            let name = sanitize_tui_label(&b.name);
+            let up = b
+                .upstream
+                .as_deref()
+                .map_or_else(String::new, |u| format!(" -> {}", sanitize_tui_label(u)));
+            Line::raw(format!("    {mark} {name} ({}){up}", b.short_sha))
+        }
+    }
+}
+
+fn format_working_tree_section(
+    offset: usize,
+    snap: &GitContextSnapshot,
+    wt_rows: usize,
+) -> Line<'static> {
+    match offset {
+        0 => Line::raw(""),
+        1 => section_title("Working Tree"),
+        i if i < 2 + wt_rows => {
+            if snap.working_tree_lines.is_empty() {
+                Line::styled("    clean", Style::new().fg(Color::Rgb(140, 145, 155)))
+            } else {
+                Line::raw(format!(
+                    "    {}",
+                    sanitize_tui_label(&snap.working_tree_lines[i - 2])
+                ))
+            }
+        }
+        i => {
+            let entry = &snap.working_diff_numstat[i - 2 - wt_rows];
+            let stat = match entry.stat {
+                GitDiffStat::Text { added, deleted } => format!("+{added} -{deleted}"),
+                GitDiffStat::Binary => "binary".to_owned(),
+            };
+            Line::styled(
+                format!("    {stat}  {}", sanitize_tui_label(&entry.rel_path)),
+                Style::new().fg(Color::Rgb(245, 210, 75)),
+            )
+        }
+    }
+}
+
+fn format_commit_section(
+    offset: usize,
+    snap: &GitContextSnapshot,
+    active_mode: GitHistoryMode,
+) -> Line<'static> {
+    let cap = match active_mode {
+        GitHistoryMode::Full => snap.recent_commits.len(),
+        GitHistoryMode::Recent50 => snap
+            .recent_commits
+            .len()
+            .min(DEFAULT_GIT_RECENT_COMMIT_PRESET),
+        GitHistoryMode::Off => 0,
+    };
+    match offset {
+        0 => Line::raw(""),
+        1 => section_title("Commits"),
+        _ if cap == 0 => Line::styled(
+            "    (no commits yet)",
+            Style::new().fg(Color::Rgb(140, 145, 155)),
+        ),
+        i => {
+            let commit = &snap.recent_commits[i - 2];
+            Line::raw(format!(
+                "    {} | {}",
+                sanitize_tui_label(&commit.short_hash),
+                sanitize_tui_label(&commit.subject)
+            ))
+        }
     }
 }
 
@@ -192,112 +346,6 @@ fn build_git_pill_line(
     }
 
     (Line::from(spans), rects)
-}
-
-fn append_snapshot_lines(
-    lines: &mut Vec<Line<'static>>,
-    state: &TuiAppState,
-    summary: &GitContextSummary,
-    active_mode: GitHistoryMode,
-) {
-    let head = summary.head_sha.as_deref().unwrap_or("unborn");
-    lines.push(Line::styled(
-        format!(
-            "  HEAD: {} @ {head}  ({} commit(s){})",
-            sanitize_tui_label(&summary.branch),
-            summary.commit_count,
-            if summary.history_truncated {
-                ", fallback to 50"
-            } else {
-                ""
-            }
-        ),
-        Style::new()
-            .fg(Color::Rgb(115, 200, 255))
-            .add_modifier(Modifier::BOLD),
-    ));
-
-    let Some(snap) = state.git_snapshot() else {
-        lines.push(Line::raw("  (Git snapshot preview unavailable)"));
-        return;
-    };
-    if active_mode == GitHistoryMode::Off {
-        lines.push(Line::styled(
-            "  <git_context> omitted on copy",
-            Style::new()
-                .fg(Color::Rgb(140, 145, 155))
-                .add_modifier(Modifier::DIM),
-        ));
-        return;
-    }
-
-    if !snap.branches.is_empty() {
-        lines.push(Line::raw(""));
-        lines.push(section_title("Branches"));
-        for b in &snap.branches {
-            let mark = if b.is_current { '*' } else { ' ' };
-            let name = sanitize_tui_label(&b.name);
-            let up = b
-                .upstream
-                .as_deref()
-                .map_or_else(String::new, |u| format!(" -> {}", sanitize_tui_label(u)));
-            lines.push(Line::raw(format!(
-                "    {mark} {name} ({}){up}",
-                b.short_sha
-            )));
-        }
-    }
-
-    lines.push(Line::raw(""));
-    lines.push(section_title("Working Tree"));
-    if snap.working_tree_lines.is_empty() {
-        lines.push(Line::styled(
-            "    clean",
-            Style::new().fg(Color::Rgb(140, 145, 155)),
-        ));
-    } else {
-        for item in &snap.working_tree_lines {
-            lines.push(Line::raw(format!("    {}", sanitize_tui_label(item))));
-        }
-    }
-    for entry in &snap.working_diff_numstat {
-        let stat = match entry.stat {
-            GitDiffStat::Text { added, deleted } => format!("+{added} -{deleted}"),
-            GitDiffStat::Binary => "binary".to_owned(),
-        };
-        lines.push(Line::styled(
-            format!("    {stat}  {}", sanitize_tui_label(&entry.rel_path)),
-            Style::new().fg(Color::Rgb(245, 210, 75)),
-        ));
-    }
-
-    lines.push(Line::raw(""));
-    lines.push(section_title("Commits"));
-    let shown_commits = match active_mode {
-        GitHistoryMode::Full => &snap.recent_commits[..],
-        GitHistoryMode::Recent50 => {
-            let cap = snap
-                .recent_commits
-                .len()
-                .min(DEFAULT_GIT_RECENT_COMMIT_PRESET);
-            &snap.recent_commits[..cap]
-        }
-        GitHistoryMode::Off => &[],
-    };
-    if shown_commits.is_empty() {
-        lines.push(Line::styled(
-            "    (no commits yet)",
-            Style::new().fg(Color::Rgb(140, 145, 155)),
-        ));
-    } else {
-        for commit in shown_commits {
-            lines.push(Line::raw(format!(
-                "    {} | {}",
-                sanitize_tui_label(&commit.short_hash),
-                sanitize_tui_label(&commit.subject)
-            )));
-        }
-    }
 }
 
 fn section_title(label: &'static str) -> Line<'static> {

@@ -11,7 +11,6 @@ mod inspector_tabs;
 pub mod loading_view;
 mod panel_box;
 mod split_dashboard;
-mod summary_box;
 mod text_fit;
 pub mod theme;
 mod tree_chrome;

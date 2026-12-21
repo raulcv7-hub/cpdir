@@ -18,6 +18,7 @@ pub use file_reader::{ReadFileOutcome, read_bounded_utf8};
 pub use ignore_rules::{IgnoreDecision, IgnoreRuleStack};
 pub use rescan::{
     DEFAULT_RESCAN_MAX_ENTRIES, RescanOutcome, rescan_pruned_dir, scan_lazy_ignored_dir,
+    scan_pruned_dir_lazy,
 };
 pub(crate) use traversal::DiscoveredFile;
 pub(crate) use walker::discover_workspace_entries;

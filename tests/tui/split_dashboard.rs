@@ -1,12 +1,12 @@
-//! Split dashboard layout, empty states, dynamic expansion, summary card, and narrow fallback.
+//! Split dashboard layout, empty states, dynamic expansion, and narrow tabbed fallback tests.
 
 use cpdir::domain::{
     DirectoryTree, GitCommitEntry, GitContextSnapshot, GitHistoryMode, NaturalSelection,
     TextFileData, TextFileState,
 };
 use cpdir::tui::{
-    AppExitAction, GitContextSummary, GitUnavailableReason, MemoryProvenance, TuiAppState,
-    TuiViewportAreas, UiMode, WorkspacePane,
+    AppExitAction, GitContextSummary, GitUnavailableReason, TuiAppState, TuiViewportAreas, UiMode,
+    WorkspacePane,
 };
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -38,9 +38,8 @@ fn sample_clean_tree() -> DirectoryTree {
 }
 
 #[test]
-fn split_dashboard_renders_all_five_panels_empty_states_summary_and_memory_provenance() {
+fn split_dashboard_renders_four_right_panels_without_summary_and_shows_git_diagnostics() {
     let mut state = TuiAppState::new(sample_clean_tree(), false);
-    state.set_xml_overhead_tokens(400);
     let mut layout = TuiViewportAreas::default();
     let mut terminal = Terminal::new(TestBackend::new(120, 30)).expect("terminal");
 
@@ -56,20 +55,11 @@ fn split_dashboard_renders_all_five_panels_empty_states_summary_and_memory_prove
     assert!(screen.contains("✓ No secrets detected"));
     assert!(screen.contains("[5] Git"));
     assert!(screen.contains("Not a Git repository"));
-    assert!(screen.contains("Summary"));
-    assert!(screen.contains("Top:    src/ 1.5k · Cargo.toml 300"));
-    assert!(screen.contains("Tokens: files 1.8k | xml 400 | git 0"));
-    assert!(screen.contains("Memory: clean defaults (0 overrides saved)"));
+    assert!(!screen.contains("Summary"));
 
-    state.set_memory_provenance(MemoryProvenance::Restored {
-        overrides: 2,
-        git_mode_restored: false,
-    });
     state.set_git_unavailable(GitUnavailableReason::NotInstalled);
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
-    let updated = buffer_to_string(&terminal);
-    assert!(updated.contains("restored (2 saved override(s))"));
-    assert!(updated.contains("git not installed (check PATH)"));
+    assert!(buffer_to_string(&terminal).contains("git not installed (check PATH)"));
 }
 
 #[test]

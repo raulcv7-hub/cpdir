@@ -26,7 +26,7 @@ pub(super) fn render_help_modal(frame: &mut Frame<'_>, area: Rect, state: &TuiAp
         help_row("Navigation", Color::Rgb(110, 210, 255)),
         Line::raw("  Up/Down        Move cursor | PgUp/PgDn, Home/End"),
         Line::raw("  Left/Right     Collapse or jump parent / expand folder"),
-        Line::raw("  f / F          Fold current folder / Toggle fold all"),
+        Line::raw("  Tab / f / F    Fold current folder / Toggle fold all"),
         Line::raw(""),
         help_row(
             "Selection & Panels (Keyboard or Mouse)",
@@ -34,7 +34,7 @@ pub(super) fn render_help_modal(frame: &mut Frame<'_>, area: Rect, state: &TuiAp
         ),
         Line::raw("  Space          Toggle selection, load deferred, or cycle Git"),
         Line::raw("  Ctrl+Z / a     Undo last selection | Toggle All (defaults/none)"),
-        Line::raw("  1..5 / Tab     Focus Tree / Excluded / Discarded / Secrets / Git"),
+        Line::raw("  1..5 / Click   Focus Tree / Excluded / Discarded / Secrets / Git"),
         Line::raw(git_line),
         Line::raw("  c / Esc        Copy XML to clipboard | Back / Quit (Ctrl+C)"),
         Line::raw(""),
