@@ -27,8 +27,8 @@ pub use metrics::{
     CategoryCounts, NodeRollup, TreeMetrics, WeightTier, format_byte_size, format_token_count,
 };
 pub use node::{
-    DirLoadState, DirectoryData, FileTokens, NodeId, NodeKind, PrunedDir, TextFileData, TreeError,
-    TreeNode,
+    DirLoadState, DirectoryData, FileTokens, NodeId, NodeKind, PrunedDir, PrunedMountState,
+    TextFileData, TreeError, TreeNode,
 };
 pub use selection::{
     FileDiscardReason, FolderSelectionState, NaturalExclusion, NaturalSelection, PrunedDirReason,

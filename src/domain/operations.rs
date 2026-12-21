@@ -16,14 +16,18 @@ impl DirectoryTree {
         }
     }
 
-    /// Returns `true` when any directory or text file carries an explicit user override.
+    /// Returns `true` when any reachable directory or text file carries an explicit user override.
     #[must_use]
     pub fn has_user_overrides(&self) -> bool {
-        self.nodes.iter().any(|node| match &node.kind {
-            NodeKind::Directory(dir) => dir.folder_override.is_some(),
-            NodeKind::TextFile(file) => file.state.user_override().is_some(),
-            NodeKind::DiscardedFile(_) => false,
-        })
+        let reachable = self.reachable_mask(false);
+        self.nodes
+            .iter()
+            .enumerate()
+            .any(|(idx, node)| match &node.kind {
+                NodeKind::Directory(dir) => reachable[idx] && dir.folder_override.is_some(),
+                NodeKind::TextFile(file) => reachable[idx] && file.state.user_override().is_some(),
+                NodeKind::DiscardedFile(_) => false,
+            })
     }
 
     /// Toggles selection for a file or recursively for a directory subtree.

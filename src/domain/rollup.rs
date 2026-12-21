@@ -7,19 +7,33 @@ use crate::domain::tree::{DirectoryTree, NodeKind};
 impl DirectoryTree {
     /// Computes bottom-up node rollups and global counters in linear `O(N)` time.
     ///
-    /// Relies on the arena invariant that every parent index precedes its children,
-    /// avoiding recursion and stack overflow risk on deep Windows directory trees.
+    /// Traverses reachable nodes from `ROOT` iteratively so detached pruned subtrees contribute
+    /// zero metrics and internal blobs inside mounted pruned folders never inflate `discarded_items`.
     #[must_use]
     pub fn compute_metrics(&self) -> TreeMetrics {
         let len = self.nodes.len();
+        let mounted_roots = self.mounted_pruned_roots();
         let mut rollups = vec![NodeRollup::default(); len];
         let mut counts = CategoryCounts {
             discarded_items: self.pruned_dirs.len(),
             ..CategoryCounts::default()
         };
 
-        for (idx, node) in self.nodes.iter().enumerate().rev() {
-            match &node.kind {
+        let mut order = Vec::with_capacity(len);
+        let mut stack = vec![(Self::ROOT, false)];
+        while let Some((id, parent_in_pruned)) = stack.pop() {
+            let in_pruned = parent_in_pruned || mounted_roots.contains(&id);
+            order.push((id, in_pruned));
+            if let NodeKind::Directory(dir) = &self.nodes[id.index()].kind {
+                for &child in &dir.children {
+                    stack.push((child, in_pruned));
+                }
+            }
+        }
+
+        for (id, in_pruned) in order.into_iter().rev() {
+            let idx = id.index();
+            match &self.nodes[idx].kind {
                 NodeKind::TextFile(file) => {
                     let selected = file.state.is_selected();
                     let has_secret = file.secret_hits > 0;
@@ -52,8 +66,10 @@ impl DirectoryTree {
                     }
                 }
                 NodeKind::DiscardedFile(_) => {
-                    rollups[idx].discarded_files = 1;
-                    counts.discarded_items += 1;
+                    if !in_pruned {
+                        rollups[idx].discarded_files = 1;
+                        counts.discarded_items += 1;
+                    }
                 }
                 NodeKind::Directory(dir) => {
                     let mut agg = NodeRollup::default();

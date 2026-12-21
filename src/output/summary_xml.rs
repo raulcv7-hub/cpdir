@@ -52,8 +52,13 @@ fn render_context_summary(tree: &DirectoryTree, abs_root_path: Option<&str>, out
         metrics.counts.read_files, metrics.counts.unread_files,
     );
 
-    if !tree.pruned_dirs().is_empty() {
-        let pruned = format_pruned_dirs_summary(tree.pruned_dirs());
+    let unmounted: Vec<&PrunedDir> = tree
+        .pruned_dirs()
+        .iter()
+        .filter(|dir| !dir.mount_state.is_mounted())
+        .collect();
+    if !unmounted.is_empty() {
+        let pruned = format_pruned_dirs_summary(&unmounted);
         out.push_str(" pruned_dirs=\"");
         push_escaped_xml_attr(out, &pruned);
         out.push('"');
@@ -128,7 +133,7 @@ fn render_stacked_directory_structure(tree: &DirectoryTree, out: &mut String) {
     out.push_str("  </directory_structure>\n");
 }
 
-fn format_pruned_dirs_summary(pruned: &[PrunedDir]) -> String {
+fn format_pruned_dirs_summary(pruned: &[&PrunedDir]) -> String {
     let shown = pruned.len().min(MAX_SUMMARY_PRUNED_DIRS);
     let mut out = String::new();
     for (idx, dir) in pruned.iter().take(shown).enumerate() {

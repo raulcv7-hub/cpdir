@@ -1,9 +1,9 @@
-//! On-demand pruned directory re-ingestion from the `Discarded` panel tab.
+//! On-demand pruned directory mount, unmount, and remount from the `Discarded` panel.
 
 use cpdir::application::analyze_tree_contents;
 use cpdir::domain::InspectorTab;
 use cpdir::output::render_strict_xml;
-use cpdir::scanner::{ScanConfig, rescan_pruned_dir};
+use cpdir::scanner::{ScanConfig, rescan_pruned_dir, scan_pruned_dir_lazy};
 use cpdir::tui::TuiAppState;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -11,7 +11,7 @@ use ratatui::crossterm::event::KeyCode;
 
 use crate::common::scan_helpers::scan_and_analyze;
 use crate::common::tui_harness::{draw_and_dump, move_cursor_to, press_key};
-use crate::common::workspace::WorkspaceBuilder;
+use crate::common::workspace::{WorkspaceBuilder, sample_png_bytes};
 use crate::common::xml_validator::parse_strict_xml;
 
 #[test]
@@ -55,11 +55,13 @@ fn tui_discarded_tab_reingests_pruned_dir_collapsed_and_unselected() {
 
     let after_load = draw_and_dump(&mut terminal, &mut state);
     assert!(after_load.contains("Loaded apps/web/dist/ (collapsed & unselected)"));
+    assert!(after_load.contains("[x] [PRUNED] apps/web/dist/"));
     assert_eq!(state.metrics().counts.read_files, 2);
     assert_eq!(state.metrics().counts.unread_files, 2);
-    assert_eq!(state.metrics().counts.discarded_items, 1);
+    assert_eq!(state.metrics().counts.discarded_items, 2);
 
-    // Re-ingest `vendor` with tight `max_entries = 5` to verify truncation safety guard.
+    // Move up to `vendor` and load with tight `max_entries = 5` to verify truncation guard.
+    press_key(&mut state, KeyCode::Up);
     press_key(&mut state, KeyCode::Char(' '));
     let vendor_rel = state.take_pending_reingest().expect("vendor request");
     assert_eq!(vendor_rel, "vendor");
@@ -69,7 +71,7 @@ fn tui_discarded_tab_reingests_pruned_dir_collapsed_and_unselected() {
     state.apply_reingested_dir(&vendor_rel, vendor_sub.tree, vendor_sub.truncated);
     assert!(draw_and_dump(&mut terminal, &mut state).contains("truncated at entry cap"));
 
-    // Close panel and verify `[a]` All/None never pulls unselected pruned files in.
+    // Return to tree and verify `[a]` All/None never pulls unselected pruned files in.
     press_key(&mut state, KeyCode::Esc);
     press_key(&mut state, KeyCode::Char('a'));
     assert_eq!(state.metrics().counts.read_files, 0);
@@ -99,6 +101,76 @@ fn tui_discarded_tab_reingests_pruned_dir_collapsed_and_unselected() {
     let emitted: Vec<String> = parsed.files.into_iter().map(|f| f.path).collect();
     assert!(emitted.contains(&"apps/web/dist/bundle.js".to_owned()));
     assert!(!emitted.contains(&"apps/web/dist/nested/style.css".to_owned()));
+}
+
+#[test]
+fn tui_pruned_dir_toggle_hides_internal_binaries_and_unmounts_cleanly() {
+    let ws = WorkspaceBuilder::new();
+    ws.write_text("src/main.rs", "fn main() {}\n");
+    ws.write_text(".git/config", "[core]\n");
+    for idx in 0..20 {
+        ws.write_bytes(&format!(".git/objects/blob_{idx}.bin"), &sample_png_bytes());
+    }
+
+    let scan = scan_and_analyze(&ws);
+    let mut state = TuiAppState::new(scan.tree, false);
+    let mut terminal = Terminal::new(TestBackend::new(110, 24)).expect("test terminal");
+
+    assert_eq!(state.metrics().counts.discarded_items, 1);
+
+    // Mount `.git`: stays a single `[x]` row and hides its 20 internal binary blobs.
+    press_key(&mut state, KeyCode::Char('3'));
+    press_key(&mut state, KeyCode::Char(' '));
+    let rel = state.take_pending_reingest().expect("mount request");
+    assert_eq!(rel, ".git");
+    let sub = scan_pruned_dir_lazy(ws.root(), &rel, &ScanConfig::default(), 2_000)
+        .expect("lazy scan .git");
+    state.apply_reingested_dir(&rel, sub.tree, sub.truncated);
+
+    assert_eq!(state.metrics().counts.discarded_items, 1);
+    let mounted = draw_and_dump(&mut terminal, &mut state);
+    assert!(mounted.contains("[x] [PRUNED] .git/"));
+    assert!(!mounted.contains("blob_0.bin"));
+    assert!(
+        state
+            .visible_rows()
+            .iter()
+            .any(|r| state.tree().nodes()[r.node_id.index()].rel_path == ".git")
+    );
+
+    // Select `.git/config` from the tree, then uncheck `.git` in Discarded -> clears selection.
+    press_key(&mut state, KeyCode::Esc);
+    move_cursor_to(&mut state, ".git");
+    press_key(&mut state, KeyCode::Tab);
+    move_cursor_to(&mut state, ".git/config");
+    press_key(&mut state, KeyCode::Char(' '));
+    assert_eq!(state.metrics().counts.read_files, 2);
+
+    press_key(&mut state, KeyCode::Char('3'));
+    press_key(&mut state, KeyCode::Char(' '));
+    assert_eq!(state.take_pending_reingest(), None);
+    assert_eq!(state.metrics().counts.discarded_items, 1);
+    assert_eq!(state.metrics().counts.read_files, 1);
+    assert!(
+        !state
+            .visible_rows()
+            .iter()
+            .any(|r| state.tree().nodes()[r.node_id.index()].rel_path == ".git")
+    );
+    let unmounted = draw_and_dump(&mut terminal, &mut state);
+    assert!(unmounted.contains("[ ] [PRUNED] .git/ [Space: load]"));
+
+    // Remounting re-attaches the cached node without triggering another disk rescan.
+    press_key(&mut state, KeyCode::Char(' '));
+    assert_eq!(state.take_pending_reingest(), None);
+    assert_eq!(state.metrics().counts.discarded_items, 1);
+    assert_eq!(state.metrics().counts.read_files, 1);
+    assert!(
+        state
+            .visible_rows()
+            .iter()
+            .any(|r| state.tree().nodes()[r.node_id.index()].rel_path == ".git")
+    );
 }
 
 #[test]

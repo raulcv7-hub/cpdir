@@ -6,7 +6,7 @@ use crate::domain::selection::{
     FileDiscardReason, NaturalExclusion, PrunedDirReason, UnselectedReason,
 };
 
-/// Active tab inside the full-body panel view.
+/// Active tab inside the right-column panel stack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InspectorTab {
     /// Readable text files and folders currently excluded from output.
@@ -89,6 +89,8 @@ pub enum InspectorEntryKind {
     DiscardedPrunedDir {
         /// Reason the directory was pruned during scan.
         reason: PrunedDirReason,
+        /// Tree node handle when currently mounted inside `[1] Tree`.
+        mounted_node: Option<NodeId>,
     },
     /// Non-text, corrupt, or oversized file omitted from `<files>`.
     DiscardedFile {
@@ -120,7 +122,7 @@ pub struct InspectorEntry {
 }
 
 impl InspectorEntry {
-    /// Returns the underlying tree node handle if this entry maps to a node inside the tree.
+    /// Returns the underlying tree node handle if this entry maps to a mounted node in the tree.
     #[must_use]
     pub const fn node_id(&self) -> Option<NodeId> {
         match self.kind {
@@ -129,7 +131,7 @@ impl InspectorEntry {
             | InspectorEntryKind::UnreadFile { node_id, .. }
             | InspectorEntryKind::DiscardedFile { node_id, .. }
             | InspectorEntryKind::SecretItem { node_id, .. } => Some(node_id),
-            InspectorEntryKind::DiscardedPrunedDir { .. } => None,
+            InspectorEntryKind::DiscardedPrunedDir { mounted_node, .. } => mounted_node,
         }
     }
 }

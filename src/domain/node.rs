@@ -177,6 +177,35 @@ pub struct TreeNode {
     pub kind: NodeKind,
 }
 
+/// Mount lifecycle state for a pruned directory listed in `[3] Discarded`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PrunedMountState {
+    /// Hidden from `[1] Tree` and not yet scanned from disk.
+    #[default]
+    Unmounted,
+    /// Previously scanned at the given node handle, currently hidden from `[1] Tree`.
+    Detached(NodeId),
+    /// Currently attached inside `[1] Tree` (collapsed and unselected by default).
+    Mounted(NodeId),
+}
+
+impl PrunedMountState {
+    /// Returns `true` when this pruned directory is currently visible inside `[1] Tree`.
+    #[must_use]
+    pub const fn is_mounted(self) -> bool {
+        matches!(self, Self::Mounted(_))
+    }
+
+    /// Returns the attached [`NodeId`] only when currently mounted inside `[1] Tree`.
+    #[must_use]
+    pub const fn mounted_id(self) -> Option<NodeId> {
+        match self {
+            Self::Mounted(id) => Some(id),
+            Self::Unmounted | Self::Detached(_) => None,
+        }
+    }
+}
+
 /// Dependency or VCS directory pruned before populating the interactive tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrunedDir {
@@ -184,4 +213,6 @@ pub struct PrunedDir {
     pub rel_path: String,
     /// Reason the subtree was pruned.
     pub reason: PrunedDirReason,
+    /// Mount lifecycle state governing visibility inside `[1] Tree`.
+    pub mount_state: PrunedMountState,
 }

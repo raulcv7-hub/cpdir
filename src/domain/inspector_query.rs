@@ -23,8 +23,12 @@ impl DirectoryTree {
 }
 
 fn collect_unread_entries(tree: &DirectoryTree, metrics: &TreeMetrics) -> Vec<InspectorEntry> {
+    let reachable = tree.reachable_mask(false);
     let mut entries = Vec::new();
     for (idx, node) in tree.nodes().iter().enumerate() {
+        if !reachable[idx] {
+            continue;
+        }
         match &node.kind {
             NodeKind::Directory(dir) if idx > 0 => {
                 if let DirLoadState::LazyIgnored(reason) = dir.load_state {
@@ -75,10 +79,15 @@ fn collect_discarded_entries(tree: &DirectoryTree) -> Vec<InspectorEntry> {
             rel_path: pruned.rel_path.clone(),
             kind: InspectorEntryKind::DiscardedPrunedDir {
                 reason: pruned.reason,
+                mounted_node: pruned.mount_state.mounted_id(),
             },
         });
     }
+    let reachable = tree.reachable_mask(true);
     for (idx, node) in tree.nodes().iter().enumerate() {
+        if !reachable[idx] {
+            continue;
+        }
         if let NodeKind::DiscardedFile(reason) = node.kind {
             entries.push(InspectorEntry {
                 rel_path: node.rel_path.clone(),
@@ -93,8 +102,12 @@ fn collect_discarded_entries(tree: &DirectoryTree) -> Vec<InspectorEntry> {
 }
 
 fn collect_secret_entries(tree: &DirectoryTree) -> Vec<InspectorEntry> {
+    let reachable = tree.reachable_mask(false);
     let mut entries = Vec::new();
     for (idx, node) in tree.nodes().iter().enumerate() {
+        if !reachable[idx] {
+            continue;
+        }
         if let NodeKind::TextFile(file) = &node.kind
             && file.secret_hits > 0
         {

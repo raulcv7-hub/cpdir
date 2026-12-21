@@ -8,9 +8,13 @@ impl DirectoryTree {
     /// Applies saved per-path delta overrides top-down, preserving auto-inclusion for new files.
     pub fn apply_overrides(&mut self, saved: &BTreeMap<String, bool>) {
         let len = self.nodes.len();
+        let reachable = self.reachable_mask(false);
         let mut inherited_excluded = vec![false; len];
 
         for idx in 0..len {
+            if !reachable[idx] {
+                continue;
+            }
             let parent_excluded = self.nodes[idx]
                 .parent
                 .is_some_and(|pid| inherited_excluded[pid.0]);
@@ -52,10 +56,14 @@ impl DirectoryTree {
     #[must_use]
     pub fn collect_overrides(&self) -> BTreeMap<String, bool> {
         let len = self.nodes.len();
+        let reachable = self.reachable_mask(false);
         let mut inherited_excluded = vec![false; len];
         let mut out = BTreeMap::new();
 
         for (idx, node) in self.nodes.iter().enumerate() {
+            if !reachable[idx] {
+                continue;
+            }
             let parent_excluded = node.parent.is_some_and(|pid| inherited_excluded[pid.0]);
 
             match &node.kind {

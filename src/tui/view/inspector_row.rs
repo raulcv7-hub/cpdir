@@ -59,9 +59,10 @@ pub(super) fn build_inspector_entry_line(
             tokens,
             byte_len,
         ),
-        InspectorEntryKind::DiscardedPrunedDir { reason } => {
-            push_pruned_dir_spans(&mut spans, &clean_path, reason);
-        }
+        InspectorEntryKind::DiscardedPrunedDir {
+            reason,
+            mounted_node,
+        } => push_pruned_dir_spans(&mut spans, &clean_path, reason, mounted_node.is_some()),
         InspectorEntryKind::DiscardedFile { reason, .. } => {
             push_discarded_file_spans(&mut spans, &clean_path, reason);
         }
@@ -152,26 +153,33 @@ fn push_pruned_dir_spans(
     spans: &mut Vec<Span<'static>>,
     clean_path: &str,
     reason: PrunedDirReason,
+    is_mounted: bool,
 ) {
     let tag = match reason {
         PrunedDirReason::DependencyOrVcs => "[PRUNED]",
         PrunedDirReason::IgnoredSubtree => "[IGNORED]",
     };
-    spans.push(Span::styled(
-        "[ ] ",
-        Style::new().fg(Color::Rgb(110, 210, 255)),
-    ));
+    if is_mounted {
+        spans.push(checkbox_span(true));
+    } else {
+        spans.push(Span::styled(
+            "[ ] ",
+            Style::new().fg(Color::Rgb(110, 210, 255)),
+        ));
+    }
     spans.push(Span::styled(
         tag,
         Style::new().fg(Color::Rgb(150, 155, 165)),
     ));
     spans.push(Span::raw(format!(" {clean_path}/")));
-    spans.push(Span::styled(
-        " [Space: load]",
-        Style::new()
-            .fg(Color::Rgb(110, 210, 255))
-            .add_modifier(Modifier::DIM),
-    ));
+    if !is_mounted {
+        spans.push(Span::styled(
+            " [Space: load]",
+            Style::new()
+                .fg(Color::Rgb(110, 210, 255))
+                .add_modifier(Modifier::DIM),
+        ));
+    }
 }
 
 fn push_discarded_file_spans(

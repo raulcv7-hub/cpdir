@@ -1,4 +1,4 @@
-//! Right-column panel navigation, toggling, jump-to-tree, and re-ingest transitions.
+//! Right-column panel navigation, toggling, pruned mounting, and jump-to-tree transitions.
 
 use crate::domain::{
     DirectoryTree, InspectorEntry, InspectorEntryKind, InspectorTab, MergeSubtreeOutcome, NodeId,
@@ -51,12 +51,13 @@ impl TuiAppState {
         }
     }
 
-    /// Toggles selection in `Excluded`/`Secrets`, cycles Git mode on `Git`, or loads lazy dirs.
+    /// Toggles selection in `Excluded`/`Secrets`, mounts/unmounts pruned dirs, or cycles Git mode.
     pub fn toggle_inspector_selection(&mut self) {
         enum Action {
             ToggleNode(NodeId),
             LoadLazy(PendingLazyDir),
-            ReingestPruned(String),
+            LoadOrRemountPruned(String),
+            UnmountPruned(String),
             RejectNonText,
         }
 
@@ -82,8 +83,12 @@ impl TuiAppState {
                     select_after_load: true,
                 })
             }
-            InspectorEntryKind::DiscardedPrunedDir { .. } => {
-                Action::ReingestPruned(entry.rel_path.clone())
+            InspectorEntryKind::DiscardedPrunedDir { mounted_node, .. } => {
+                if mounted_node.is_some() {
+                    Action::UnmountPruned(entry.rel_path.clone())
+                } else {
+                    Action::LoadOrRemountPruned(entry.rel_path.clone())
+                }
             }
             InspectorEntryKind::DiscardedFile { .. } => Action::RejectNonText,
         };
@@ -102,8 +107,31 @@ impl TuiAppState {
             Action::LoadLazy(req) => {
                 self.pending_lazy_dir = Some(req);
             }
-            Action::ReingestPruned(rel_path) => {
-                self.pending_reingest = Some(rel_path);
+            Action::LoadOrRemountPruned(rel_path) => {
+                if self.tree.remount_pruned_dir(&rel_path).is_some() {
+                    self.refresh_metrics();
+                    self.nav.refresh(&self.tree);
+                    self.focus.refresh_panel_with_note(
+                        InspectorTab::Discarded,
+                        &self.tree,
+                        &self.metrics,
+                        format!("Loaded {rel_path}/ (collapsed & unselected)"),
+                    );
+                } else {
+                    self.pending_reingest = Some(rel_path);
+                }
+            }
+            Action::UnmountPruned(rel_path) => {
+                if self.tree.unmount_pruned_dir(&rel_path) {
+                    self.refresh_metrics();
+                    self.nav.refresh(&self.tree);
+                    self.focus.refresh_panel_with_note(
+                        InspectorTab::Discarded,
+                        &self.tree,
+                        &self.metrics,
+                        format!("Removed {rel_path}/ from tree"),
+                    );
+                }
             }
             Action::RejectNonText => {
                 self.set_inspector_status("Binary or invalid UTF-8 files cannot enter strict XML.");

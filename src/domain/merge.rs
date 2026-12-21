@@ -1,8 +1,11 @@
-//! Arena-preserving insertion of re-scanned pruned and lazy-ignored directory subtrees.
+//! Arena-preserving mount, unmount, remount, and lazy population of directory subtrees.
 
 use std::cmp::Ordering;
 
-use crate::domain::tree::{DirLoadState, DirectoryTree, NodeId, NodeKind, PrunedDir, TreeNode};
+use crate::domain::selection::PrunedDirReason;
+use crate::domain::tree::{
+    DirLoadState, DirectoryTree, NodeId, NodeKind, PrunedDir, PrunedMountState, TreeNode,
+};
 
 /// Result emitted after merging a re-ingested pruned subtree into [`DirectoryTree`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,9 +17,10 @@ pub struct MergeSubtreeOutcome {
 }
 
 impl DirectoryTree {
-    /// Merges a re-scanned `subtree` at `pruned_rel_path` as collapsed and unselected by default.
+    /// Mounts a scanned pruned `subtree` at `pruned_rel_path` collapsed and unselected by default.
     ///
-    /// Preserves the arena parent-before-child invariant without shifting existing [`NodeId`]s.
+    /// Keeps the pruned directory as a single toggleable entry in `pruned_dirs` and suppresses
+    /// nested pruned entries so `[3] Discarded` never expands into internal artifacts.
     pub fn merge_pruned_subtree(
         &mut self,
         pruned_rel_path: &str,
@@ -51,15 +55,66 @@ impl DirectoryTree {
                 .insert(NodeId(base_idx + old_id.index()), findings);
         }
 
-        self.pruned_dirs
-            .retain(|entry| entry.rel_path != pruned_rel_path);
-        append_nested_pruned(&mut self.pruned_dirs, subtree.pruned_dirs, pruned_rel_path);
+        if let Some(entry) = self
+            .pruned_dirs
+            .iter_mut()
+            .find(|e| e.rel_path == pruned_rel_path)
+        {
+            entry.mount_state = PrunedMountState::Mounted(inserted_dir);
+        } else {
+            self.pruned_dirs.push(PrunedDir {
+                rel_path: pruned_rel_path.to_owned(),
+                reason: PrunedDirReason::DependencyOrVcs,
+                mount_state: PrunedMountState::Mounted(inserted_dir),
+            });
+        }
 
         self.insert_dir_sorted(parent_id, inserted_dir, dir_name);
         Some(MergeSubtreeOutcome {
             inserted_dir,
             id_map,
         })
+    }
+
+    /// Detaches a mounted pruned directory from `[1] Tree` and clears selections inside it.
+    pub fn unmount_pruned_dir(&mut self, pruned_rel_path: &str) -> bool {
+        let Some(pos) = self
+            .pruned_dirs
+            .iter()
+            .position(|p| p.rel_path == pruned_rel_path)
+        else {
+            return false;
+        };
+        let PrunedMountState::Mounted(dir_id) = self.pruned_dirs[pos].mount_state else {
+            return false;
+        };
+        if let Some(parent_id) = self.nodes.get(dir_id.index()).and_then(|n| n.parent)
+            && let Some(NodeKind::Directory(parent_dir)) =
+                self.nodes.get_mut(parent_id.index()).map(|n| &mut n.kind)
+        {
+            parent_dir.children.retain(|&cid| cid != dir_id);
+        }
+        self.reset_detached_subtree(dir_id);
+        self.pruned_dirs[pos].mount_state = PrunedMountState::Detached(dir_id);
+        true
+    }
+
+    /// Re-attaches a previously scanned pruned directory collapsed and unselected in `O(1)`.
+    pub fn remount_pruned_dir(&mut self, pruned_rel_path: &str) -> Option<NodeId> {
+        let pos = self
+            .pruned_dirs
+            .iter()
+            .position(|p| p.rel_path == pruned_rel_path)?;
+        let PrunedMountState::Detached(dir_id) = self.pruned_dirs[pos].mount_state else {
+            return None;
+        };
+        let (parent_id, dir_name) = {
+            let node = self.nodes.get(dir_id.index())?;
+            (node.parent?, node.name.clone())
+        };
+        self.insert_dir_sorted(parent_id, dir_id, &dir_name);
+        self.pruned_dirs[pos].mount_state = PrunedMountState::Mounted(dir_id);
+        Some(dir_id)
     }
 
     /// Populates an existing [`DirLoadState::LazyIgnored`] directory node with scanned children
@@ -129,6 +184,23 @@ impl DirectoryTree {
         })
     }
 
+    fn reset_detached_subtree(&mut self, root_id: NodeId) {
+        let mut stack = vec![root_id];
+        while let Some(curr) = stack.pop() {
+            match &mut self.nodes[curr.index()].kind {
+                NodeKind::Directory(dir) => {
+                    dir.is_expanded = false;
+                    dir.folder_override = None;
+                    stack.extend(dir.children.iter().copied());
+                }
+                NodeKind::TextFile(file) => {
+                    file.state.reset_to_natural();
+                }
+                NodeKind::DiscardedFile(_) => {}
+            }
+        }
+    }
+
     fn resolve_parent_and_name<'a>(&self, rel_path: &'a str) -> Option<(NodeId, &'a str)> {
         let (parent_rel, dir_name) = match rel_path.rsplit_once('/') {
             Some((p, name)) => (p, name),
@@ -189,6 +261,7 @@ fn append_nested_pruned(dst: &mut Vec<PrunedDir>, nested: Vec<PrunedDir>, prefix
         dst.push(PrunedDir {
             rel_path: full,
             reason: item.reason,
+            mount_state: PrunedMountState::Unmounted,
         });
     }
 }

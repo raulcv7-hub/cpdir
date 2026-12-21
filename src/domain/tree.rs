@@ -1,11 +1,11 @@
 //! Arena-backed directory tree container enforcing parent-before-child invariants.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::domain::findings::SecretFinding;
 pub use crate::domain::node::{
-    DirLoadState, DirectoryData, FileTokens, NodeId, NodeKind, PrunedDir, TextFileData, TreeError,
-    TreeNode,
+    DirLoadState, DirectoryData, FileTokens, NodeId, NodeKind, PrunedDir, PrunedMountState,
+    TextFileData, TreeError, TreeNode,
 };
 use crate::domain::selection::{FileDiscardReason, NaturalExclusion, PrunedDirReason};
 
@@ -70,6 +70,7 @@ impl DirectoryTree {
         self.pruned_dirs.push(PrunedDir {
             rel_path: rel_path.into(),
             reason,
+            mount_state: PrunedMountState::Unmounted,
         });
     }
 
@@ -167,6 +168,37 @@ impl DirectoryTree {
         data: TextFileData,
     ) -> Result<NodeId, TreeError> {
         self.insert_child(parent, name.into(), NodeKind::TextFile(data))
+    }
+
+    pub(crate) fn mounted_pruned_roots(&self) -> HashSet<NodeId> {
+        self.pruned_dirs
+            .iter()
+            .filter_map(|p| p.mount_state.mounted_id())
+            .collect()
+    }
+
+    /// Marks nodes reachable from `ROOT`, optionally excluding children of mounted pruned dirs.
+    pub(crate) fn reachable_mask(&self, skip_mounted_pruned_children: bool) -> Vec<bool> {
+        let mut reachable = vec![false; self.nodes.len()];
+        let mounted_roots = if skip_mounted_pruned_children {
+            self.mounted_pruned_roots()
+        } else {
+            HashSet::new()
+        };
+        let mut stack = vec![Self::ROOT];
+        while let Some(id) = stack.pop() {
+            if reachable[id.index()] {
+                continue;
+            }
+            reachable[id.index()] = true;
+            if skip_mounted_pruned_children && mounted_roots.contains(&id) {
+                continue;
+            }
+            if let NodeKind::Directory(dir) = &self.nodes[id.index()].kind {
+                stack.extend(dir.children.iter().copied());
+            }
+        }
+        reachable
     }
 
     fn insert_child(
