@@ -1,7 +1,83 @@
-//! View modes, loading progress, copy reports, modal states, and exit intents for `TuiAppState`.
+//! Workspace panes, view modes, loading progress, copy reports, and modal overlays.
 
 use crate::domain::{InspectorTab, NodeId};
-use crate::tui::state::inspector::InspectorState;
+
+/// Focusable panes inside the workspace dashboard and narrow tabbed view.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum WorkspacePane {
+    /// Interactive directory tree (`[1] Tree`).
+    #[default]
+    Tree,
+    /// Readable text files and deferred folders excluded from output (`[2] Excluded`).
+    Excluded,
+    /// Pruned directories and binary/corrupt/oversized files (`[3] Discarded`).
+    Discarded,
+    /// Heuristic secret findings (`[4] Secrets`).
+    Secrets,
+    /// Git status, history depth controls, commits, and availability diagnostics (`[5] Git`).
+    Git,
+}
+
+impl WorkspacePane {
+    /// Zero-based pane index aligned with `[Tree, Excluded, Discarded, Secrets, Git]`.
+    #[must_use]
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Tree => 0,
+            Self::Excluded => 1,
+            Self::Discarded => 2,
+            Self::Secrets => 3,
+            Self::Git => 4,
+        }
+    }
+
+    /// Advances focus forward across all five panes, wrapping from `Git` to `Tree`.
+    #[must_use]
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Tree => Self::Excluded,
+            Self::Excluded => Self::Discarded,
+            Self::Discarded => Self::Secrets,
+            Self::Secrets => Self::Git,
+            Self::Git => Self::Tree,
+        }
+    }
+
+    /// Moves focus backward across all five panes, wrapping from `Tree` to `Git`.
+    #[must_use]
+    pub const fn prev(self) -> Self {
+        match self {
+            Self::Tree => Self::Git,
+            Self::Excluded => Self::Tree,
+            Self::Discarded => Self::Excluded,
+            Self::Secrets => Self::Discarded,
+            Self::Git => Self::Secrets,
+        }
+    }
+
+    /// Maps right-side panes onto their corresponding [`InspectorTab`].
+    #[must_use]
+    pub const fn to_inspector_tab(self) -> Option<InspectorTab> {
+        match self {
+            Self::Tree => None,
+            Self::Excluded => Some(InspectorTab::Unread),
+            Self::Discarded => Some(InspectorTab::Discarded),
+            Self::Secrets => Some(InspectorTab::Secrets),
+            Self::Git => Some(InspectorTab::Git),
+        }
+    }
+
+    /// Maps an [`InspectorTab`] onto its corresponding [`WorkspacePane`].
+    #[must_use]
+    pub const fn from_inspector_tab(tab: InspectorTab) -> Self {
+        match tab {
+            InspectorTab::Unread => Self::Excluded,
+            InspectorTab::Discarded => Self::Discarded,
+            InspectorTab::Secrets => Self::Secrets,
+            InspectorTab::Git => Self::Git,
+        }
+    }
+}
 
 /// Provenance of initial selection state when opening a workspace.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -124,27 +200,23 @@ impl LoadingProgress {
 /// Active view layer controlling key handling and modal overlays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiMode {
-    /// Primary interactive directory tree view.
-    Tree,
-    /// Full-body panel view listing Excluded, Discarded, Secrets, or Git details.
-    Inspector {
-        /// Active tab currently displayed inside the panel.
-        tab: InspectorTab,
-        /// Top visible row offset inside the panel list.
-        scroll: usize,
+    /// Primary split dashboard or narrow tabbed workspace with `focused` pane active.
+    Workspace {
+        /// Currently focused workspace pane.
+        focused: WorkspacePane,
     },
     /// Quick-reference keybindings and color-legend modal overlay.
     Help,
-    /// Confirmation prompt when pressing `Enter` with zero selected files.
+    /// Confirmation prompt when copying with zero selected files.
     ConfirmEmptyCopy,
-    /// Confirmation prompt displayed on `Enter` when selected files exceed the massive threshold.
+    /// Confirmation prompt displayed when selected files exceed the massive threshold.
     ConfirmMassive {
         /// Total selected file tokens triggering the warning.
         selected_tokens: usize,
         /// Number of selected files to copy.
         read_files: usize,
     },
-    /// Confirmation prompt displayed on `Enter` when selected files contain potential secrets.
+    /// Confirmation prompt displayed when selected files contain potential secrets.
     ConfirmSecrets {
         /// Number of selected files carrying `[!]` warnings.
         active_secret_files: usize,
@@ -169,7 +241,6 @@ pub enum AppExitAction {
 #[derive(Debug, Clone)]
 pub(super) enum ActiveModal {
     None,
-    Inspector(InspectorState),
     Help,
     ConfirmEmptyCopy,
     ConfirmMassive {
@@ -184,13 +255,9 @@ pub(super) enum ActiveModal {
 }
 
 impl ActiveModal {
-    pub(super) const fn to_ui_mode(&self) -> UiMode {
+    pub(super) const fn to_ui_mode(&self, focused: WorkspacePane) -> UiMode {
         match self {
-            Self::None => UiMode::Tree,
-            Self::Inspector(ins) => UiMode::Inspector {
-                tab: ins.tab(),
-                scroll: ins.scroll(),
-            },
+            Self::None => UiMode::Workspace { focused },
             Self::Help => UiMode::Help,
             Self::ConfirmEmptyCopy => UiMode::ConfirmEmptyCopy,
             Self::ConfirmMassive {

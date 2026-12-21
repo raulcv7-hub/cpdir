@@ -4,6 +4,7 @@ pub mod keyboard;
 pub mod layout;
 pub mod mouse;
 mod mouse_panes;
+pub mod split_layout;
 
 pub use keyboard::handle_key_event;
 pub use layout::TuiViewportAreas;

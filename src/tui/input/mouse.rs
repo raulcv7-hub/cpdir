@@ -1,4 +1,4 @@
-//! Mouse event dispatcher for wheel scrolling, chrome buttons, tabs, rows, and dialogs.
+//! Mouse event dispatcher for wheel scrolling, chrome buttons, panes, and dialogs.
 
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 
@@ -6,8 +6,8 @@ use crate::domain::InspectorTab;
 use crate::tui::input::layout::{
     DialogButtonAction, FooterButtonAction, HeaderChipAction, TuiViewportAreas, rect_contains,
 };
-use crate::tui::input::mouse_panes::{handle_inspector_click, handle_tree_click};
-use crate::tui::state::{TuiAppState, UiMode};
+use crate::tui::input::mouse_panes::handle_workspace_click;
+use crate::tui::state::{TuiAppState, UiMode, WorkspacePane};
 
 /// Applies a mouse event to [`TuiAppState`] using `layout`, returning `true` when redraw is needed.
 #[must_use]
@@ -28,7 +28,9 @@ pub fn handle_mouse_event(
 
 fn handle_mouse_scroll(state: &mut TuiAppState, delta: isize) -> bool {
     match state.mode() {
-        UiMode::Tree => {
+        UiMode::Workspace {
+            focused: WorkspacePane::Tree,
+        } => {
             if delta.is_negative() {
                 state.nav_mut().page_up(delta.unsigned_abs());
             } else {
@@ -36,7 +38,7 @@ fn handle_mouse_scroll(state: &mut TuiAppState, delta: isize) -> bool {
             }
             true
         }
-        UiMode::Inspector { .. } => {
+        UiMode::Workspace { .. } => {
             state.scroll_inspector(delta);
             true
         }
@@ -56,15 +58,10 @@ fn handle_mouse_left_click(
     row: u16,
 ) -> bool {
     match state.mode() {
-        UiMode::Tree => {
+        UiMode::Workspace { focused } => {
             handle_header_click(state, layout, col, row)
                 || handle_footer_click(state, layout, col, row)
-                || handle_tree_click(state, layout, col, row)
-        }
-        UiMode::Inspector { .. } => {
-            handle_header_click(state, layout, col, row)
-                || handle_footer_click(state, layout, col, row)
-                || handle_inspector_click(state, layout, col, row)
+                || handle_workspace_click(state, layout, focused, col, row)
         }
         UiMode::Help => {
             state.close_modal();
@@ -112,31 +109,25 @@ fn handle_footer_click(
             match action {
                 FooterButtonAction::Copy => state.request_copy(),
                 FooterButtonAction::ToggleSel => {
-                    if state.inspector().is_some() {
-                        state.toggle_inspector_selection();
-                    } else {
+                    if state.focused_pane() == WorkspacePane::Tree {
                         state.toggle_selection_at_cursor();
+                    } else {
+                        state.toggle_inspector_selection();
                     }
                 }
                 FooterButtonAction::Undo => {
                     let _ = state.undo_selection();
                 }
-                FooterButtonAction::Fold => {
-                    if state.inspector().is_some() {
-                        state.cycle_inspector_tab(true);
-                    } else {
-                        state.toggle_expand_at_cursor();
-                    }
-                }
+                FooterButtonAction::Fold => state.toggle_expand_at_cursor(),
                 FooterButtonAction::ToggleAll => state.toggle_all_selection(),
-                FooterButtonAction::OpenExcluded => state.open_inspector_tab(InspectorTab::Unread),
-                FooterButtonAction::CycleGit => state.open_inspector_tab(InspectorTab::Git),
+                FooterButtonAction::RevealEntry => state.jump_to_inspector_entry(),
+                FooterButtonAction::NextPane => state.cycle_inspector_tab(true),
                 FooterButtonAction::Help => state.toggle_help(),
                 FooterButtonAction::Quit => {
-                    if state.inspector().is_some() {
-                        state.close_modal();
-                    } else {
+                    if state.focused_pane() == WorkspacePane::Tree {
                         state.cancel_exit();
+                    } else {
+                        state.close_modal();
                     }
                 }
             }

@@ -14,11 +14,11 @@ pub(super) fn render_help_modal(frame: &mut Frame<'_>, area: Rect, state: &TuiAp
     frame.render_widget(Clear, popup);
 
     let git_line = if state.has_git_context() {
-        "  5 / Left/Right Select Git view and switch Full / 50 / OFF"
+        "  5 / Left/Right Focus Git view and switch Full / 50 / OFF"
     } else if state.is_git_pending() {
         "  5              Git context loading in background..."
     } else {
-        "  5              Git context unavailable outside repositories"
+        "  5              Inspect Git availability diagnostics"
     };
 
     let lines = vec![
@@ -34,7 +34,7 @@ pub(super) fn render_help_modal(frame: &mut Frame<'_>, area: Rect, state: &TuiAp
         ),
         Line::raw("  Space          Toggle selection, load deferred, or cycle Git"),
         Line::raw("  Ctrl+Z / a     Undo last selection | Toggle All (defaults/none)"),
-        Line::raw("  1..5 / Tab     Switch Tree / Excluded / Discarded / Secrets / Git"),
+        Line::raw("  1..5 / Tab     Focus Tree / Excluded / Discarded / Secrets / Git"),
         Line::raw(git_line),
         Line::raw("  c / Esc        Copy XML to clipboard | Back / Quit (Ctrl+C)"),
         Line::raw(""),

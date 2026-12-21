@@ -1,7 +1,7 @@
 //! Panel tab cycling, in-place toggles, jump-to-tree, and Bidi sanitization tests.
 
-use cpdir::domain::{DirectoryTree, InspectorTab, NaturalSelection, TextFileData, TextFileState};
-use cpdir::tui::{TuiAppState, UiMode};
+use cpdir::domain::{DirectoryTree, NaturalSelection, TextFileData, TextFileState};
+use cpdir::tui::{TuiAppState, UiMode, WorkspacePane};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::KeyCode;
@@ -28,9 +28,8 @@ fn tui_unified_inspector_tabs_toggle_and_jump_to_collapsed_folder() {
     press_key(&mut state, KeyCode::Char('3'));
     assert_eq!(
         state.mode(),
-        UiMode::Inspector {
-            tab: InspectorTab::Discarded,
-            scroll: 0
+        UiMode::Workspace {
+            focused: WorkspacePane::Discarded,
         }
     );
     let disc_view = draw_and_dump(&mut terminal, &mut state);
@@ -38,6 +37,7 @@ fn tui_unified_inspector_tabs_toggle_and_jump_to_collapsed_folder() {
     assert!(disc_view.contains("[PRUNED]"));
     assert!(disc_view.contains("[BIN]"));
     assert!(disc_view.contains("[UTF8]"));
+    assert!(disc_view.contains("Not a Git repository"));
     assert!(!disc_view.contains("Git ("));
 
     press_key(&mut state, KeyCode::Char('2'));
@@ -54,33 +54,42 @@ fn tui_unified_inspector_tabs_toggle_and_jump_to_collapsed_folder() {
     press_key(&mut state, KeyCode::Down);
     press_key(&mut state, KeyCode::Down);
     press_key(&mut state, KeyCode::Enter);
-    assert_eq!(state.mode(), UiMode::Tree);
+    assert_eq!(
+        state.mode(),
+        UiMode::Workspace {
+            focused: WorkspacePane::Tree,
+        }
+    );
     let landed = state.visible_rows()[state.cursor()];
     assert_eq!(
         state.tree().nodes()[landed.node_id.index()].rel_path,
         "logs/trace.log"
     );
 
-    press_key(&mut state, KeyCode::Tab);
-    press_key(&mut state, KeyCode::Tab);
-    press_key(&mut state, KeyCode::Tab);
-    assert!(matches!(
-        state.mode(),
-        UiMode::Inspector {
-            tab: InspectorTab::Secrets,
-            ..
-        }
-    ));
+    for expected in [
+        WorkspacePane::Excluded,
+        WorkspacePane::Discarded,
+        WorkspacePane::Secrets,
+        WorkspacePane::Git,
+        WorkspacePane::Tree,
+    ] {
+        press_key(&mut state, KeyCode::Tab);
+        assert_eq!(state.mode(), UiMode::Workspace { focused: expected });
+    }
     press_key(&mut state, KeyCode::BackTab);
-    assert!(matches!(
+    assert_eq!(
         state.mode(),
-        UiMode::Inspector {
-            tab: InspectorTab::Discarded,
-            ..
+        UiMode::Workspace {
+            focused: WorkspacePane::Git,
         }
-    ));
+    );
     press_key(&mut state, KeyCode::Esc);
-    assert_eq!(state.mode(), UiMode::Tree);
+    assert_eq!(
+        state.mode(),
+        UiMode::Workspace {
+            focused: WorkspacePane::Tree,
+        }
+    );
 
     press_key(&mut state, KeyCode::Char('a'));
     assert_eq!(state.metrics().counts.read_files, 2);
@@ -88,7 +97,11 @@ fn tui_unified_inspector_tabs_toggle_and_jump_to_collapsed_folder() {
     assert_eq!(state.metrics().counts.read_files, 0);
     press_key(&mut state, KeyCode::Char('a'));
     assert_eq!(state.metrics().counts.read_files, 2);
+}
 
+#[test]
+fn tui_sanitizes_bidi_and_control_chars_in_tree_rows() {
+    let mut terminal = Terminal::new(TestBackend::new(105, 24)).expect("test terminal");
     let mut bidi_tree = DirectoryTree::new("repo");
     bidi_tree
         .add_text_file(

@@ -6,7 +6,7 @@ use cpdir::domain::{
 };
 use cpdir::tui::{
     AppExitAction, CopyReport, LoadingPhase, LoadingProgress, MemorySaveStatus, TuiAppState,
-    TuiViewportAreas, UiMode, handle_key_event, render_loading_view,
+    TuiViewportAreas, UiMode, WorkspacePane, handle_key_event, render_loading_view,
 };
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -14,8 +14,8 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, M
 use ratatui::style::Color;
 
 use crate::common::tui_harness::{
-    buffer_to_string, click_left, draw_and_dump, draw_screen_with_layout, find_substring_fg,
-    move_cursor_to, press_key,
+    buffer_to_string, click_left, draw_and_dump, draw_screen_with_layout,
+    find_substring_fg_in_rect, move_cursor_to, press_key,
 };
 
 #[test]
@@ -49,16 +49,18 @@ fn tui_secret_warnings_inspector_tab_git_tokens_and_exclude_action() {
 
     let mut state = TuiAppState::new(tree.clone(), true);
     state.set_git_context_tokens(1_400);
+    let mut layout = TuiViewportAreas::default();
     let mut terminal = Terminal::new(TestBackend::new(115, 24)).expect("test terminal");
 
-    let initial = draw_and_dump(&mut terminal, &mut state);
+    draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
+    let initial = buffer_to_string(&terminal);
     assert!(initial.contains("Tokens: 1.8k"));
     assert!(initial.contains("Git: ON (+1.4k)"));
     assert!(initial.contains("[5] Git"));
     assert!(initial.contains("[!]"));
     assert!(!initial.contains("! Secrets:"));
     assert_eq!(
-        find_substring_fg(&terminal, ".env"),
+        find_substring_fg_in_rect(&terminal, ".env", layout.tree_body),
         Some(Color::Rgb(115, 72, 145))
     );
 
@@ -100,15 +102,20 @@ fn tui_secret_warnings_inspector_tab_git_tokens_and_exclude_action() {
     );
 
     press_key(&mut state, KeyCode::Char('x'));
-    assert_eq!(state.mode(), UiMode::Tree);
+    assert_eq!(
+        state.mode(),
+        UiMode::Workspace {
+            focused: WorkspacePane::Tree,
+        }
+    );
     assert_eq!(state.metrics().counts.active_secret_files, 0);
 
     let mut guarded = TuiAppState::new(tree, true);
     move_cursor_to(&mut guarded, ".env");
     press_key(&mut guarded, KeyCode::Char(' '));
-    let _ = draw_and_dump(&mut terminal, &mut guarded);
+    draw_screen_with_layout(&mut terminal, &mut guarded, &mut layout);
     assert_eq!(
-        find_substring_fg(&terminal, ".env"),
+        find_substring_fg_in_rect(&terminal, ".env", layout.tree_body),
         Some(Color::Rgb(205, 130, 255))
     );
     press_key(&mut guarded, KeyCode::Char('c'));
@@ -193,7 +200,12 @@ fn tui_copy_success_ignores_release_repeat_modifiers_and_copy_error_preserves_st
 
     err_state.show_copy_error("clipboard locked");
     press_key(&mut err_state, KeyCode::Esc);
-    assert_eq!(err_state.mode(), UiMode::Tree);
+    assert_eq!(
+        err_state.mode(),
+        UiMode::Workspace {
+            focused: WorkspacePane::Tree,
+        }
+    );
     assert_eq!(err_state.metrics().counts.read_files, 1);
 }
 
@@ -219,7 +231,12 @@ fn tui_help_modal_fold_toggle_loading_view_and_empty_copy_guard() {
     assert!(help.contains("Secret[!]"));
 
     press_key(&mut state, KeyCode::Esc);
-    assert_eq!(state.mode(), UiMode::Tree);
+    assert_eq!(
+        state.mode(),
+        UiMode::Workspace {
+            focused: WorkspacePane::Tree,
+        }
+    );
 
     press_key(&mut state, KeyCode::Char('F'));
     assert_eq!(state.visible_rows().len(), 2);
@@ -237,7 +254,12 @@ fn tui_help_modal_fold_toggle_loading_view_and_empty_copy_guard() {
     assert!(draw_and_dump(&mut terminal, &mut state).contains("0 files are selected"));
 
     press_key(&mut state, KeyCode::Esc);
-    assert_eq!(state.mode(), UiMode::Tree);
+    assert_eq!(
+        state.mode(),
+        UiMode::Workspace {
+            focused: WorkspacePane::Tree,
+        }
+    );
     assert_eq!(state.exit_action(), None);
 
     press_key(&mut state, KeyCode::Char('c'));

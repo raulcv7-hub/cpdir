@@ -5,12 +5,15 @@ use crate::tui::state::app_state::TuiAppState;
 use crate::tui::state::modes::{ActiveModal, PendingLazyDir};
 
 impl TuiAppState {
-    /// Synchronizes tree and inspector scroll offsets against current rendered viewport heights.
-    pub fn prepare_viewports(&mut self, tree_height: usize, inspector_height: usize) {
+    /// Synchronizes tree and right-column panel scroll offsets for rendered viewport heights.
+    pub fn prepare_split_viewports(
+        &mut self,
+        tree_height: usize,
+        panel_heights: [usize; 3],
+        git_height: usize,
+    ) {
         self.nav.ensure_visible(tree_height);
-        if let ActiveModal::Inspector(ins) = &mut self.modal {
-            ins.ensure_visible(inspector_height);
-        }
+        self.focus.set_panel_viewports(panel_heights, git_height);
     }
 
     /// Toggles fold/unfold on the directory under the cursor, loading deferred folders on demand.
@@ -137,7 +140,7 @@ impl TuiAppState {
         self.refresh_metrics();
     }
 
-    /// Deselects all currently selected files carrying secret findings and returns to tree.
+    /// Deselects all currently selected files carrying secret findings and closes overlay.
     pub fn exclude_active_secret_files(&mut self) {
         self.push_undo_snapshot();
         self.tree.unselect_secret_files();

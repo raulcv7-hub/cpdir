@@ -2,7 +2,7 @@
 
 use crate::config::limits::MASSIVE_CONTEXT_WARN_THRESHOLD;
 use crate::tui::state::app_state::TuiAppState;
-use crate::tui::state::modes::{ActiveModal, AppExitAction, CopyReport, UiMode};
+use crate::tui::state::modes::{ActiveModal, AppExitAction, CopyReport, UiMode, WorkspacePane};
 
 impl TuiAppState {
     /// Returns the post-copy statistics report while [`UiMode::CopySuccess`] is active.
@@ -23,10 +23,10 @@ impl TuiAppState {
         }
     }
 
-    /// Returns the current UI mode (main tree or active overlay/modal).
+    /// Returns the current UI mode (workspace with focused pane, or active modal overlay).
     #[must_use]
     pub const fn mode(&self) -> UiMode {
-        self.modal.to_ui_mode()
+        self.modal.to_ui_mode(self.focus.focused())
     }
 
     /// Returns the exit decision once the user confirms or cancels.
@@ -43,9 +43,14 @@ impl TuiAppState {
         };
     }
 
-    /// Returns from any modal dialog or panel view back to the main tree view.
+    /// Closes an active modal overlay, or returns focus to `[1] Tree` when no overlay is open.
     pub fn close_modal(&mut self) {
-        self.modal = ActiveModal::None;
+        if matches!(self.modal, ActiveModal::None) {
+            self.focus
+                .set_focused_and_refresh(WorkspacePane::Tree, &self.tree, &self.metrics);
+        } else {
+            self.modal = ActiveModal::None;
+        }
     }
 
     /// Initiates clipboard copy, gating on empty selection, secrets, or massive payloads.

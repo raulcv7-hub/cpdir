@@ -12,7 +12,7 @@ use cpdir::output::{XmlRenderOptions, render_strict_xml, render_strict_xml_with_
 use cpdir::scanner::ScanConfig;
 use cpdir::state::MemoryStore;
 use cpdir::tokens::TokenCounter;
-use cpdir::tui::{AppExitAction, TuiAppState, handle_key_event};
+use cpdir::tui::{AppExitAction, TuiAppState, TuiViewportAreas, handle_key_event};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -20,7 +20,8 @@ use ratatui::style::{Color, Modifier};
 
 use crate::common::scan_helpers::{RecordingClipboard, scan_and_analyze};
 use crate::common::tui_harness::{
-    draw_and_dump, find_substring_fg, move_cursor_to, press_key, release_key,
+    buffer_to_string, draw_and_dump, draw_screen_with_layout, find_substring_fg_in_rect,
+    move_cursor_to, press_key, rect_to_string, release_key,
 };
 use crate::common::workspace::{WorkspaceBuilder, sample_png_bytes};
 use crate::common::xml_validator::parse_strict_xml;
@@ -40,32 +41,35 @@ fn tui_tree_workflow_verifies_colors_undo_folding_release_guard_and_final_xml() 
 
     let scan = scan_and_analyze(&ws);
     let mut state = TuiAppState::new(scan.tree, false);
+    let mut layout = TuiViewportAreas::default();
     let mut terminal = Terminal::new(TestBackend::new(115, 28)).expect("test terminal");
 
-    let initial = draw_and_dump(&mut terminal, &mut state);
+    draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
+    let initial = buffer_to_string(&terminal);
     assert!(initial.contains("Tokens:"));
     assert!(!initial.contains("700.0k"));
     assert!(!initial.contains("Git:"));
-    assert!(!initial.contains("[5] Git"));
+    assert!(initial.contains("[5] Git"));
+    assert!(initial.contains("Not a Git repository"));
     assert!(!initial.contains("Path:"));
     assert!(initial.contains("Read: 3"));
     assert!(initial.contains("Excluded: 2"));
     assert!(initial.contains("Discarded: 2"));
-    assert!(!initial.contains("secret.log"));
+    assert!(!rect_to_string(&terminal, layout.tree_body).contains("secret.log"));
     assert_eq!(
-        find_substring_fg(&terminal, "src/"),
+        find_substring_fg_in_rect(&terminal, "src/", layout.tree_body),
         Some(Color::Rgb(115, 200, 255))
     );
     assert_eq!(
-        find_substring_fg(&terminal, "main.rs"),
+        find_substring_fg_in_rect(&terminal, "main.rs", layout.tree_body),
         Some(Color::Rgb(85, 220, 125))
     );
     assert_eq!(
-        find_substring_fg(&terminal, "big_53k.json"),
+        find_substring_fg_in_rect(&terminal, "big_53k.json", layout.tree_body),
         Some(Color::Rgb(130, 46, 46))
     );
     assert_eq!(
-        find_substring_fg(&terminal, "logo.png"),
+        find_substring_fg_in_rect(&terminal, "logo.png", layout.tree_body),
         Some(Color::Rgb(110, 115, 125))
     );
 
@@ -83,19 +87,21 @@ fn tui_tree_workflow_verifies_colors_undo_folding_release_guard_and_final_xml() 
 
     move_cursor_to(&mut state, "src");
     press_key(&mut state, KeyCode::Char(' '));
-    let after_toggle = draw_and_dump(&mut terminal, &mut state);
+    draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
+    let after_toggle = buffer_to_string(&terminal);
     assert!(after_toggle.contains("Read: 1"));
     assert_eq!(
-        find_substring_fg(&terminal, "main.rs"),
+        find_substring_fg_in_rect(&terminal, "main.rs", layout.tree_body),
         Some(Color::Rgb(42, 102, 60))
     );
     assert_eq!(
-        find_substring_fg(&terminal, "src/"),
+        find_substring_fg_in_rect(&terminal, "src/", layout.tree_body),
         Some(Color::Rgb(85, 125, 165))
     );
 
     press_key(&mut state, KeyCode::Char('f'));
-    assert!(!draw_and_dump(&mut terminal, &mut state).contains("helper.rs"));
+    draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
+    assert!(!rect_to_string(&terminal, layout.tree_body).contains("helper.rs"));
 
     press_key(&mut state, KeyCode::Char('c'));
     assert_eq!(state.exit_action(), Some(AppExitAction::CopyToClipboard));
@@ -126,14 +132,17 @@ fn tui_cursor_row_removes_dim_and_toggle_fold_all_cycles_cleanly() {
 
     let scan = scan_and_analyze(&ws);
     let mut state = TuiAppState::new(scan.tree, false);
+    let mut layout = TuiViewportAreas::default();
     let mut terminal = Terminal::new(TestBackend::new(100, 22)).expect("test terminal");
 
     move_cursor_to(&mut state, "src");
     press_key(&mut state, KeyCode::Char(' '));
     move_cursor_to(&mut state, "src/main.rs");
-    let _ = draw_and_dump(&mut terminal, &mut state);
+    draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
 
-    let cursor_row_y = u16::try_from(state.cursor() - state.scroll_offset() + 4).expect("y fits");
+    let cursor_row_y = u16::try_from(state.cursor() - state.scroll_offset()).expect("offset fits")
+        + layout.tree_body.y
+        + 1;
     let cursor_cell = terminal
         .backend()
         .buffer()

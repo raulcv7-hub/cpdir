@@ -6,10 +6,11 @@ mod copy_modals;
 mod footer_bar;
 mod git_panel;
 mod help_modal;
-mod inspector_modal;
 mod inspector_row;
 mod inspector_tabs;
 pub mod loading_view;
+mod panel_box;
+mod split_dashboard;
 mod summary_box;
 mod text_fit;
 pub mod theme;
@@ -27,7 +28,6 @@ use confirm_modals::{
 };
 use copy_modals::{render_copy_error_modal, render_copy_success_modal};
 use help_modal::render_help_modal;
-use inspector_modal::render_inspector_modal;
 
 pub use loading_view::render_loading_view;
 pub use theme::{
@@ -37,12 +37,12 @@ pub use theme::{
 };
 pub use tree_view::{render_tree_view, render_tree_view_with_layout};
 
-/// Renders the active panel or modal without retaining hit-boxes.
+/// Renders the active modal overlay without retaining hit-boxes.
 pub fn render_active_modal(frame: &mut Frame<'_>, area: Rect, state: &TuiAppState) {
     render_active_modal_with_layout(frame, area, state, &mut TuiViewportAreas::default());
 }
 
-/// Renders the active panel view or modal overlay, recording interactive hit-boxes in `layout`.
+/// Renders the active modal overlay, recording interactive button hit-boxes in `layout`.
 pub fn render_active_modal_with_layout(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -50,8 +50,7 @@ pub fn render_active_modal_with_layout(
     layout: &mut TuiViewportAreas,
 ) {
     match state.mode() {
-        UiMode::Tree => {}
-        UiMode::Inspector { tab, .. } => render_inspector_modal(frame, area, state, layout, tab),
+        UiMode::Workspace { .. } => {}
         UiMode::Help => render_help_modal(frame, area, state),
         UiMode::ConfirmEmptyCopy => render_confirm_empty_modal(frame, area, layout),
         UiMode::ConfirmMassive {

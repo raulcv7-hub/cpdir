@@ -234,7 +234,9 @@ proptest! {
         viewport in prop_oneof![
             Just((30u16, 10u16)),
             Just((65u16, 16u16)),
-            Just((80u16, 24u16)),
+            Just((94u16, 24u16)),
+            Just((95u16, 24u16)),
+            Just((120u16, 32u16)),
             Just((160u16, 40u16)),
         ],
         events in prop::collection::vec(ui_event_strategy(), 150..200),

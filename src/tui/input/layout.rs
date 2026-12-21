@@ -1,10 +1,13 @@
-//! Single source of truth for viewport geometry, hit-test rectangles, and scroll sync.
+//! Viewport geometry, hit-test rectangles, and scroll synchronization across split and narrow modes.
 
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::widgets::{Block, Borders};
 
 use crate::domain::{GitHistoryMode, InspectorTab};
-use crate::tui::state::TuiAppState;
+use crate::tui::input::split_layout::{
+    compute_narrow_areas, compute_split_areas, git_preview_line_count, inner_panel_height,
+    is_split_viewport,
+};
+use crate::tui::state::{InspectorState, TuiAppState};
 
 /// Panel destination opened by clicking a header status chip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,8 +26,8 @@ pub(crate) enum FooterButtonAction {
     Undo,
     Fold,
     ToggleAll,
-    OpenExcluded,
-    CycleGit,
+    RevealEntry,
+    NextPane,
     Help,
     Quit,
 }
@@ -38,29 +41,24 @@ pub(crate) enum DialogButtonAction {
     Cancel,
 }
 
-/// Layout rectangles computed for the full-body overlay view relative to the screen area.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct InspectorSections {
-    /// Outer panel rectangle replacing the tree body.
-    pub popup: Rect,
-    /// Two-row tab header + separator rectangle.
-    pub tabs: Rect,
-    /// Entry list viewport rectangle.
-    pub body: Rect,
-    /// Bottom status-note row rectangle (`height == 0` when absent).
-    pub status: Rect,
-}
-
 /// Bounding boxes of interactive viewports and controls stored during render for mouse clicks.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TuiViewportAreas {
+    /// Whether the last rendered frame used the two-column split dashboard.
+    pub is_split: bool,
     /// Bounding rectangle of the main directory tree panel (including borders).
     pub tree_body: Rect,
-    /// Bounding rectangle of the panel view tab header bar.
+    /// Outer rectangles for `[Tree, Excluded, Discarded, Secrets, Git]` in split mode.
+    pub pane_rects: [Rect; 5],
+    /// Inner entry-list viewports for `[Excluded, Discarded, Secrets]` in split mode.
+    pub panel_bodies: [Rect; 3],
+    /// First visible entry index rendered in each `[Excluded, Discarded, Secrets]` panel.
+    pub panel_scroll_tops: [usize; 3],
+    /// Bounding rectangle of the narrow-mode tab header strip.
     pub inspector_tabs: Rect,
-    /// Bounding rectangle of the panel view entry list viewport.
+    /// Inner entry-list viewport of the focused list panel.
     pub inspector_body: Rect,
-    /// Exact rendered hit-test rectangles for `[Excluded, Discarded, Secrets]` tabs.
+    /// Rendered hit-test rectangles for `[Excluded, Discarded, Secrets]` tabs in narrow mode.
     pub inspector_tab_rects: [Rect; 3],
     pub(crate) inspector_tree_tab_rect: Rect,
     pub(crate) inspector_git_tab_rect: Rect,
@@ -75,6 +73,14 @@ impl TuiViewportAreas {
     /// Returns the rendered hit-test rectangle for the requested panel `tab`.
     #[must_use]
     pub const fn inspector_tab_rect(&self, tab: InspectorTab) -> Rect {
+        if self.is_split {
+            return match tab {
+                InspectorTab::Unread => self.pane_rects[1],
+                InspectorTab::Discarded => self.pane_rects[2],
+                InspectorTab::Secrets => self.pane_rects[3],
+                InspectorTab::Git => self.pane_rects[4],
+            };
+        }
         match tab {
             InspectorTab::Unread => self.inspector_tab_rects[0],
             InspectorTab::Discarded => self.inspector_tab_rects[1],
@@ -85,21 +91,58 @@ impl TuiViewportAreas {
 
     /// Synchronizes `state` tree and panel scroll offsets to `area` before immutable render.
     pub fn sync_scroll(area: Rect, state: &mut TuiAppState) {
-        let tree_chunks = tree_screen_chunks(area);
-        let tree_h = usize::from(tree_chunks[1].height.saturating_sub(2));
-        let has_status = state.inspector().and_then(|i| i.status_note()).is_some();
-        let insp_h =
-            inspector_sections(area, has_status).map_or(0, |sec| usize::from(sec.body.height));
-        state.prepare_viewports(tree_h, insp_h);
+        state.set_git_total_lines(git_preview_line_count(state));
+        let body = tree_screen_chunks(area)[1];
+        let notes = [
+            state
+                .panel_state(InspectorTab::Unread)
+                .and_then(InspectorState::status_note),
+            state
+                .panel_state(InspectorTab::Discarded)
+                .and_then(InspectorState::status_note),
+            state
+                .panel_state(InspectorTab::Secrets)
+                .and_then(InspectorState::status_note),
+        ];
+
+        if is_split_viewport(area) {
+            let split = compute_split_areas(body, state.focused_pane());
+            let tree_h = usize::from(split.tree.height.saturating_sub(2));
+            let panel_heights = [
+                inner_panel_height(split.excluded, notes[0]),
+                inner_panel_height(split.discarded, notes[1]),
+                inner_panel_height(split.secrets, notes[2]),
+            ];
+            let git_h = usize::from(split.git.height.saturating_sub(2));
+            state.prepare_split_viewports(tree_h, panel_heights, git_h);
+        } else {
+            let narrow = compute_narrow_areas(body);
+            let tree_h = usize::from(narrow.main.height.saturating_sub(2));
+            let panel_heights = [
+                inner_panel_height(narrow.main, notes[0]),
+                inner_panel_height(narrow.main, notes[1]),
+                inner_panel_height(narrow.main, notes[2]),
+            ];
+            let git_h = usize::from(narrow.main.height.saturating_sub(2));
+            state.prepare_split_viewports(tree_h, panel_heights, git_h);
+        }
     }
 
     pub(crate) fn clear_frame_controls(&mut self) {
-        self.header_chips.clear();
-        self.footer_buttons.clear();
-        self.dialog_buttons.clear();
+        self.is_split = false;
+        self.tree_body = Rect::default();
+        self.pane_rects = [Rect::default(); 5];
+        self.panel_bodies = [Rect::default(); 3];
+        self.panel_scroll_tops = [0; 3];
+        self.inspector_tabs = Rect::default();
+        self.inspector_body = Rect::default();
         self.inspector_tree_tab_rect = Rect::default();
         self.inspector_git_tab_rect = Rect::default();
         self.inspector_tab_rects = [Rect::default(); 3];
+        self.inspector_scroll_top = 0;
+        self.header_chips.clear();
+        self.footer_buttons.clear();
+        self.dialog_buttons.clear();
         self.git_mode_rects = [
             (Rect::default(), GitHistoryMode::Full),
             (Rect::default(), GitHistoryMode::Recent50),
@@ -108,40 +151,16 @@ impl TuiViewportAreas {
     }
 }
 
-/// Splits the root terminal `area` into `[1-line header, body, 1-line footer]`.
+/// Splits the root terminal `area` into `[bordered 1-line header, body, borderless 1-line keybar]`.
 #[must_use]
 pub fn tree_screen_chunks(area: Rect) -> [Rect; 3] {
     let chunks = Layout::vertical([
         Constraint::Length(3),
         Constraint::Min(3),
-        Constraint::Length(3),
+        Constraint::Length(1),
     ])
     .split(area);
     [chunks[0], chunks[1], chunks[2]]
-}
-
-/// Computes full-body section rectangles replacing the tree panel (lazygit-style overlay).
-#[must_use]
-pub fn inspector_sections(area: Rect, has_status: bool) -> Option<InspectorSections> {
-    let popup = tree_screen_chunks(area)[1];
-    let inner = Block::default().borders(Borders::ALL).inner(popup);
-    if inner.height < 3 || inner.width < 10 {
-        return None;
-    }
-    let status_h = u16::from(has_status);
-    let sections = Layout::vertical([
-        Constraint::Length(2),
-        Constraint::Min(1),
-        Constraint::Length(status_h),
-    ])
-    .split(inner);
-
-    Some(InspectorSections {
-        popup,
-        tabs: sections[0],
-        body: sections[1],
-        status: sections[2],
-    })
 }
 
 pub(crate) const fn rect_contains(rect: Rect, col: u16, row: u16) -> bool {

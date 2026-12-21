@@ -9,9 +9,10 @@ use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
+use ratatui::layout::Rect;
 use ratatui::style::Color;
 
-/// Syncs viewport scroll and renders tree + modal, recording hit-test boxes in `layout`.
+/// Syncs viewport scroll and renders workspace + overlay, recording hit-test boxes in `layout`.
 pub(crate) fn draw_screen_with_layout(
     terminal: &mut Terminal<TestBackend>,
     state: &mut TuiAppState,
@@ -39,11 +40,19 @@ pub(crate) fn draw_and_dump(
 
 /// Converts the terminal cell buffer into trimmed lines joined by newlines.
 pub(crate) fn buffer_to_string(terminal: &Terminal<TestBackend>) -> String {
+    let area = terminal.backend().buffer().area;
+    rect_to_string(terminal, area)
+}
+
+/// Extracts trimmed text strictly within `rect` from the terminal buffer.
+pub(crate) fn rect_to_string(terminal: &Terminal<TestBackend>, rect: Rect) -> String {
     let buf = terminal.backend().buffer();
-    let mut lines = Vec::with_capacity(usize::from(buf.area.height));
-    for y in buf.area.y..(buf.area.y + buf.area.height) {
+    let y_end = rect.y.saturating_add(rect.height).min(buf.area.height);
+    let x_end = rect.x.saturating_add(rect.width).min(buf.area.width);
+    let mut lines = Vec::with_capacity(usize::from(y_end.saturating_sub(rect.y)));
+    for y in rect.y..y_end {
         let mut line = String::new();
-        for x in buf.area.x..(buf.area.x + buf.area.width) {
+        for x in rect.x..x_end {
             if let Some(cell) = buf.cell((x, y)) {
                 line.push_str(cell.symbol());
             }
@@ -55,17 +64,29 @@ pub(crate) fn buffer_to_string(terminal: &Terminal<TestBackend>) -> String {
 
 /// Returns the foreground color of the first character of `needle` found in the buffer.
 pub(crate) fn find_substring_fg(terminal: &Terminal<TestBackend>, needle: &str) -> Option<Color> {
+    let area = terminal.backend().buffer().area;
+    find_substring_fg_in_rect(terminal, needle, area)
+}
+
+/// Returns the foreground color of the first character of `needle` inside `rect`.
+pub(crate) fn find_substring_fg_in_rect(
+    terminal: &Terminal<TestBackend>,
+    needle: &str,
+    rect: Rect,
+) -> Option<Color> {
     let buf = terminal.backend().buffer();
-    for y in buf.area.y..(buf.area.y + buf.area.height) {
+    let y_end = rect.y.saturating_add(rect.height).min(buf.area.height);
+    let x_end = rect.x.saturating_add(rect.width).min(buf.area.width);
+    for y in rect.y..y_end {
         let mut line = String::new();
-        for x in buf.area.x..(buf.area.x + buf.area.width) {
+        for x in rect.x..x_end {
             if let Some(cell) = buf.cell((x, y)) {
                 line.push_str(cell.symbol());
             }
         }
         if let Some(byte_idx) = line.find(needle) {
             let char_col = u16::try_from(line[..byte_idx].chars().count()).ok()?;
-            return buf.cell((buf.area.x + char_col, y)).map(|c| c.fg);
+            return buf.cell((rect.x + char_col, y)).map(|c| c.fg);
         }
     }
     None

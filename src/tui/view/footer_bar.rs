@@ -1,14 +1,48 @@
-//! Single-line clickable footer action buttons and hit-box recording.
+//! Borderless single-line contextual keybar with clickable hit-boxes.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Paragraph};
+use ratatui::widgets::Paragraph;
 
 use crate::tui::input::layout::{FooterButtonAction, TuiViewportAreas};
-use crate::tui::state::TuiAppState;
+use crate::tui::state::{TuiAppState, WorkspacePane};
 use crate::tui::view::tree_chrome::{push_sep, span_width};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KeybarDensity {
+    Wide,
+    Medium,
+    Compact,
+    Minimal,
+}
+
+impl KeybarDensity {
+    const fn from_width(width: usize) -> Self {
+        if width >= 110 {
+            Self::Wide
+        } else if width >= 92 {
+            Self::Medium
+        } else if width >= 68 {
+            Self::Compact
+        } else {
+            Self::Minimal
+        }
+    }
+
+    const fn is_wide(self) -> bool {
+        matches!(self, Self::Wide)
+    }
+
+    const fn show_medium(self) -> bool {
+        matches!(self, Self::Wide | Self::Medium)
+    }
+
+    const fn show_compact(self) -> bool {
+        !matches!(self, Self::Minimal)
+    }
+}
 
 struct FooterHint {
     key: &'static str,
@@ -23,15 +57,12 @@ pub(super) fn render_footer(
     state: &TuiAppState,
     layout: &mut TuiViewportAreas,
 ) {
-    let inner_w = usize::from(area.width.saturating_sub(2));
-    let wide = inner_w >= 110;
-    let medium = inner_w >= 86;
-    let compact = inner_w >= 68;
-    let sep = if wide { "  " } else { " " };
-    let mut x = area.x.saturating_add(1);
-    let y = area.y.saturating_add(1);
+    let density = KeybarDensity::from_width(usize::from(area.width));
+    let sep = if density.is_wide() { "  " } else { " " };
+    let mut x = area.x;
+    let y = area.y;
 
-    let hints = build_footer_hints(state, wide, medium, compact);
+    let hints = build_footer_hints(state, density);
     let mut spans = vec![Span::raw(" ")];
     x = x.saturating_add(1);
 
@@ -56,99 +87,127 @@ pub(super) fn render_footer(
         }
     }
 
-    let footer = Paragraph::new(Line::from(spans))
-        .block(Block::default().borders(Borders::ALL).title(" Keys "));
+    if state.focused_pane() == WorkspacePane::Git && density.is_wide() {
+        spans.push(Span::styled(
+            "  ←→ Mode  ↑↓ Scroll",
+            Style::new().fg(Color::Rgb(140, 145, 155)),
+        ));
+    }
+
+    let footer = Paragraph::new(Line::from(spans)).style(Style::new().bg(Color::Rgb(28, 33, 44)));
     frame.render_widget(footer, area);
 }
 
-fn build_footer_hints(
-    state: &TuiAppState,
-    wide: bool,
-    medium: bool,
-    compact: bool,
-) -> Vec<FooterHint> {
+fn build_footer_hints(state: &TuiAppState, density: KeybarDensity) -> Vec<FooterHint> {
     let undo_fg = if state.can_undo() {
         Color::Rgb(110, 210, 255)
     } else {
         Color::Rgb(105, 110, 120)
     };
-    let mut hints = vec![
-        FooterHint {
-            key: "[c]",
-            label: if compact { " Copy" } else { "" },
-            fg: Color::Rgb(85, 220, 125),
-            action: FooterButtonAction::Copy,
-        },
-        FooterHint {
-            key: "[Space]",
-            label: if wide {
-                " Toggle"
-            } else if medium {
-                " Sel"
-            } else {
-                ""
-            },
-            fg: Color::Rgb(110, 210, 255),
-            action: FooterButtonAction::ToggleSel,
-        },
-        FooterHint {
-            key: if wide { "[Ctrl+Z]" } else { "[^Z]" },
-            label: if medium { " Undo" } else { "" },
-            fg: undo_fg,
-            action: FooterButtonAction::Undo,
-        },
-        FooterHint {
-            key: "[f/F]",
-            label: if medium { " Fold" } else { "" },
-            fg: Color::Rgb(245, 210, 75),
-            action: FooterButtonAction::Fold,
-        },
-        FooterHint {
-            key: "[a]",
-            label: if medium { " All" } else { "" },
-            fg: Color::Rgb(245, 210, 75),
-            action: FooterButtonAction::ToggleAll,
-        },
-        FooterHint {
-            key: "[2]",
-            label: if wide {
-                " Excluded"
-            } else if medium {
-                " Excl"
-            } else {
-                ""
-            },
-            fg: Color::Rgb(140, 185, 255),
-            action: FooterButtonAction::OpenExcluded,
-        },
-    ];
-    if state.has_git_context() {
-        hints.push(FooterHint {
-            key: "[5]",
-            label: if compact { " Git" } else { "" },
-            fg: toggle_hint_color(state.include_git_context()),
-            action: FooterButtonAction::CycleGit,
-        });
-    }
+    let focused = state.focused_pane();
+    let mut hints = vec![FooterHint {
+        key: "[c]",
+        label: if density.show_compact() { " Copy" } else { "" },
+        fg: Color::Rgb(85, 220, 125),
+        action: FooterButtonAction::Copy,
+    }];
+
+    push_pane_hints(&mut hints, focused, density, undo_fg);
+
+    hints.push(FooterHint {
+        key: "[Tab]",
+        label: if density.is_wide() { " Next" } else { "" },
+        fg: Color::Rgb(140, 185, 255),
+        action: FooterButtonAction::NextPane,
+    });
     hints.push(FooterHint {
         key: "[?]",
-        label: if wide { " Help" } else { "" },
+        label: if density.is_wide() { " Help" } else { "" },
         fg: Color::Rgb(205, 130, 255),
         action: FooterButtonAction::Help,
     });
+    let esc_label = match (focused == WorkspacePane::Tree, density.show_compact()) {
+        (true, true) => " Quit",
+        (false, true) => " Tree",
+        (_, false) => "",
+    };
     hints.push(FooterHint {
         key: "[Esc]",
-        label: if compact { " Quit" } else { "" },
+        label: esc_label,
         fg: Color::Rgb(255, 115, 115),
         action: FooterButtonAction::Quit,
     });
     hints
 }
 
-const fn toggle_hint_color(enabled: bool) -> Color {
-    if enabled {
-        Color::Rgb(85, 220, 125)
-    } else {
-        Color::Rgb(130, 135, 145)
+fn push_pane_hints(
+    hints: &mut Vec<FooterHint>,
+    focused: WorkspacePane,
+    density: KeybarDensity,
+    undo_fg: Color,
+) {
+    match focused {
+        WorkspacePane::Tree => {
+            let toggle_label = match density {
+                KeybarDensity::Wide => " Toggle",
+                KeybarDensity::Medium => " Sel",
+                KeybarDensity::Compact | KeybarDensity::Minimal => "",
+            };
+            hints.push(FooterHint {
+                key: "[Space]",
+                label: toggle_label,
+                fg: Color::Rgb(110, 210, 255),
+                action: FooterButtonAction::ToggleSel,
+            });
+            hints.push(FooterHint {
+                key: "[f/F]",
+                label: if density.show_medium() { " Fold" } else { "" },
+                fg: Color::Rgb(245, 210, 75),
+                action: FooterButtonAction::Fold,
+            });
+            push_selection_hints(hints, density, undo_fg);
+        }
+        WorkspacePane::Excluded | WorkspacePane::Discarded | WorkspacePane::Secrets => {
+            hints.push(FooterHint {
+                key: "[Space]",
+                label: if density.is_wide() { " Toggle" } else { "" },
+                fg: Color::Rgb(110, 210, 255),
+                action: FooterButtonAction::ToggleSel,
+            });
+            hints.push(FooterHint {
+                key: "[Enter]",
+                label: if density.is_wide() { " Reveal" } else { "" },
+                fg: Color::Rgb(115, 200, 255),
+                action: FooterButtonAction::RevealEntry,
+            });
+            push_selection_hints(hints, density, undo_fg);
+        }
+        WorkspacePane::Git => {
+            hints.push(FooterHint {
+                key: "[Space]",
+                label: if density.is_wide() { " Mode" } else { "" },
+                fg: Color::Rgb(110, 210, 255),
+                action: FooterButtonAction::ToggleSel,
+            });
+        }
     }
+}
+
+fn push_selection_hints(hints: &mut Vec<FooterHint>, density: KeybarDensity, undo_fg: Color) {
+    hints.push(FooterHint {
+        key: "[a]",
+        label: if density.show_medium() { " All" } else { "" },
+        fg: Color::Rgb(245, 210, 75),
+        action: FooterButtonAction::ToggleAll,
+    });
+    hints.push(FooterHint {
+        key: if density.is_wide() {
+            "[Ctrl+Z]"
+        } else {
+            "[^Z]"
+        },
+        label: if density.show_medium() { " Undo" } else { "" },
+        fg: undo_fg,
+        action: FooterButtonAction::Undo,
+    });
 }

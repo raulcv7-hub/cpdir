@@ -1,8 +1,8 @@
-//! Main tree viewport renderer uniting 1-line clickable chrome, scrollable list, and scrollbar.
+//! Workspace shell renderer and `[1] Tree` scrollable panel component.
 
 use ratatui::Frame;
 use ratatui::layout::{Margin, Rect};
-use ratatui::style::{Color, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::Line;
 use ratatui::widgets::{
     Block, Borders, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState,
@@ -11,15 +11,16 @@ use ratatui::widgets::{
 use crate::tui::input::layout::{TuiViewportAreas, tree_screen_chunks};
 use crate::tui::state::TuiAppState;
 use crate::tui::view::footer_bar::render_footer;
+use crate::tui::view::split_dashboard::render_workspace_body;
 use crate::tui::view::tree_chrome::render_header;
 use crate::tui::view::tree_row::build_tree_row_line;
 
-/// Renders the 1-line header summary, scrollable tree, and key bar without retaining hit-boxes.
+/// Renders header, split or narrow workspace, and borderless keybar without retaining hit-boxes.
 pub fn render_tree_view(frame: &mut Frame<'_>, area: Rect, state: &TuiAppState) {
     render_tree_view_with_layout(frame, area, state, &mut TuiViewportAreas::default());
 }
 
-/// Renders the 1-line header summary, scrollable tree, and key bar, recording `layout`.
+/// Renders header, split or narrow workspace, and borderless keybar, recording `layout`.
 pub fn render_tree_view_with_layout(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -28,14 +29,18 @@ pub fn render_tree_view_with_layout(
 ) {
     layout.clear_frame_controls();
     let chunks = tree_screen_chunks(area);
-    layout.tree_body = chunks[1];
 
     render_header(frame, chunks[0], state, layout);
-    render_tree_body(frame, chunks[1], state);
+    render_workspace_body(frame, area, chunks[1], state, layout);
     render_footer(frame, chunks[2], state, layout);
 }
 
-fn render_tree_body(frame: &mut Frame<'_>, area: Rect, state: &TuiAppState) {
+pub(super) fn render_tree_panel(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    state: &TuiAppState,
+    is_focused: bool,
+) {
     let viewport_height = usize::from(area.height.saturating_sub(2));
     let inner_width = usize::from(area.width.saturating_sub(2));
     let total_rows = state.visible_rows().len();
@@ -51,14 +56,31 @@ fn render_tree_body(frame: &mut Frame<'_>, area: Rect, state: &TuiAppState) {
         })
         .collect();
 
-    let title = if total_rows > viewport_height && viewport_height > 0 {
-        format!(" Tree ({}..{}/{total_rows}) ", scroll + 1, end)
+    let border_fg = if is_focused {
+        Color::Rgb(110, 210, 255)
     } else {
-        format!(" Tree ({total_rows}) ")
+        Color::Rgb(90, 96, 110)
+    };
+    let title_style = if is_focused {
+        Style::new().fg(border_fg).add_modifier(Modifier::BOLD)
+    } else {
+        Style::new().fg(Color::Rgb(160, 168, 180))
+    };
+    let counter = if total_rows == 0 {
+        " 0 of 0 ".to_owned()
+    } else {
+        format!(" {} of {total_rows} ", state.cursor() + 1)
     };
 
-    let tree_widget =
-        Paragraph::new(lines).block(Block::default().borders(Borders::ALL).title(title));
+    let tree_widget = Paragraph::new(lines).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .border_style(Style::new().fg(border_fg))
+            .title(Line::styled(" [1] Tree ", title_style))
+            .title_bottom(
+                Line::styled(counter, Style::new().fg(Color::Rgb(140, 145, 155))).right_aligned(),
+            ),
+    );
     frame.render_widget(tree_widget, area);
 
     if total_rows > viewport_height && viewport_height > 0 {

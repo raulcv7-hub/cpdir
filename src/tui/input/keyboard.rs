@@ -3,7 +3,7 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use crate::domain::InspectorTab;
-use crate::tui::state::{TuiAppState, UiMode};
+use crate::tui::state::{TuiAppState, UiMode, WorkspacePane};
 
 /// Applies a single keyboard event to [`TuiAppState`], ignoring Win32 `Release` events.
 pub fn handle_key_event(state: &mut TuiAppState, key: KeyEvent) {
@@ -27,15 +27,17 @@ pub fn handle_key_event(state: &mut TuiAppState, key: KeyEvent) {
     }
     if matches!(key.code, KeyCode::Char('z' | 'Z'))
         && key.modifiers.contains(KeyModifiers::CONTROL)
-        && matches!(state.mode(), UiMode::Tree | UiMode::Inspector { .. })
+        && matches!(state.mode(), UiMode::Workspace { .. })
     {
         let _ = state.undo_selection();
         return;
     }
 
     match state.mode() {
-        UiMode::Tree => handle_tree_key(state, key.code),
-        UiMode::Inspector { tab, .. } => handle_inspector_key(state, tab, key.code),
+        UiMode::Workspace {
+            focused: WorkspacePane::Tree,
+        } => handle_tree_key(state, key.code),
+        UiMode::Workspace { focused } => handle_panel_key(state, focused, key.code),
         UiMode::Help => handle_help_key(state, key.code),
         UiMode::ConfirmEmptyCopy | UiMode::ConfirmMassive { .. } | UiMode::CopyError => {
             handle_confirm_key(state, key.code, false);
@@ -72,7 +74,7 @@ fn handle_tree_key(state: &mut TuiAppState, code: KeyCode) {
     }
 }
 
-fn handle_inspector_key(state: &mut TuiAppState, tab: InspectorTab, code: KeyCode) {
+fn handle_panel_key(state: &mut TuiAppState, pane: WorkspacePane, code: KeyCode) {
     match code {
         KeyCode::Up => state.scroll_inspector(-1),
         KeyCode::Down => state.scroll_inspector(1),
@@ -80,8 +82,8 @@ fn handle_inspector_key(state: &mut TuiAppState, tab: InspectorTab, code: KeyCod
         KeyCode::End => state.inspector_end(),
         KeyCode::PageUp => state.scroll_inspector(-15),
         KeyCode::PageDown => state.scroll_inspector(15),
-        KeyCode::Left if tab == InspectorTab::Git => state.step_git_history_mode(false),
-        KeyCode::Right if tab == InspectorTab::Git => state.step_git_history_mode(true),
+        KeyCode::Left if pane == WorkspacePane::Git => state.step_git_history_mode(false),
+        KeyCode::Right if pane == WorkspacePane::Git => state.step_git_history_mode(true),
         KeyCode::Tab => state.cycle_inspector_tab(true),
         KeyCode::BackTab => state.cycle_inspector_tab(false),
         KeyCode::Char('1') | KeyCode::Esc => state.close_modal(),

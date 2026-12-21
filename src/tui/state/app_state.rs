@@ -1,22 +1,28 @@
-//! Core TUI state coordinating directory metrics, navigation, undo history, and revisions.
+//! Core TUI state coordinating directory metrics, navigation, focus, undo, and revisions.
 
 use std::collections::VecDeque;
 
-use crate::domain::{DirectoryTree, NodeKind, SelectionSnapshot, TreeMetrics, VisibleRow};
+use crate::domain::{
+    DirectoryTree, InspectorTab, NodeKind, SelectionSnapshot, TreeMetrics, VisibleRow,
+};
 use crate::tui::state::context_tokens::ContextTokenState;
 use crate::tui::state::inspector::InspectorState;
-use crate::tui::state::modes::{ActiveModal, AppExitAction, MemoryProvenance, PendingLazyDir};
+use crate::tui::state::modes::{
+    ActiveModal, AppExitAction, MemoryProvenance, PendingLazyDir, WorkspacePane,
+};
 use crate::tui::state::tree_nav::TreeNavigator;
+use crate::tui::state::workspace_focus::WorkspaceFocus;
 
 const MAX_UNDO_STEPS: usize = 50;
 
-/// Pure UI state holding the directory tree, cached metrics, tree navigator, and modal state.
+/// Pure UI state holding the directory tree, cached metrics, focus panels, and overlay state.
 #[derive(Debug, Clone)]
 pub struct TuiAppState {
     pub(super) tree: DirectoryTree,
     pub(super) metrics: TreeMetrics,
     pub(super) nav: TreeNavigator,
     pub(super) context: ContextTokenState,
+    pub(super) focus: WorkspaceFocus,
     memory_provenance: MemoryProvenance,
     undo_stack: VecDeque<SelectionSnapshot>,
     pub(super) pending_reingest: Option<String>,
@@ -32,11 +38,13 @@ impl TuiAppState {
     pub fn new(tree: DirectoryTree, has_git_context: bool) -> Self {
         let metrics = tree.compute_metrics();
         let nav = TreeNavigator::new(&tree);
+        let focus = WorkspaceFocus::new(&tree, &metrics);
         Self {
             tree,
             metrics,
             nav,
             context: ContextTokenState::new(has_git_context),
+            focus,
             memory_provenance: MemoryProvenance::FreshDefaults,
             undo_stack: VecDeque::new(),
             pending_reingest: None,
@@ -99,13 +107,39 @@ impl TuiAppState {
         self.nav.scroll_offset()
     }
 
-    /// Returns the active [`InspectorState`] if a panel view is open.
+    /// Returns the currently focused workspace pane.
+    #[must_use]
+    pub const fn focused_pane(&self) -> WorkspacePane {
+        self.focus.focused()
+    }
+
+    /// Sets the active workspace pane focus, flushing pending panel updates when needed.
+    pub fn set_focused_pane(&mut self, pane: WorkspacePane) {
+        self.focus
+            .set_focused_and_refresh(pane, &self.tree, &self.metrics);
+    }
+
+    /// Returns cached list state for `Excluded`, `Discarded`, or `Secrets`.
+    #[must_use]
+    pub const fn panel_state(&self, tab: InspectorTab) -> Option<&InspectorState> {
+        self.focus.panel(tab)
+    }
+
+    /// Returns the active [`InspectorState`] when focus is on `Excluded`, `Discarded`, or `Secrets`.
     #[must_use]
     pub const fn inspector(&self) -> Option<&InspectorState> {
-        match &self.modal {
-            ActiveModal::Inspector(ins) => Some(ins),
-            _ => None,
-        }
+        self.focus.active_panel()
+    }
+
+    /// Returns the current vertical scroll offset inside the `[5] Git` panel.
+    #[must_use]
+    pub const fn git_scroll(&self) -> usize {
+        self.focus.git_scroll()
+    }
+
+    /// Updates total preview lines for `[5] Git` and clamps scroll offset accordingly.
+    pub fn set_git_total_lines(&mut self, total: usize) {
+        self.focus.set_git_total_lines(total);
     }
 
     /// Returns whether the workspace started from fresh defaults or restored saved state.
@@ -132,7 +166,6 @@ impl TuiAppState {
         };
         self.tree.restore_selection(&snapshot);
         self.refresh_metrics();
-        self.refresh_open_inspector();
         true
     }
 
@@ -172,11 +205,10 @@ impl TuiAppState {
         self.pending_lazy_dir.take()
     }
 
-    /// Recomputes metrics and visible rows after external tree hydration or node discards.
+    /// Recomputes metrics, right-side panels, and visible rows after external tree hydration.
     pub fn sync_after_tree_hydration(&mut self) {
         self.refresh_metrics();
         self.nav.refresh(&self.tree);
-        self.refresh_open_inspector();
     }
 
     pub(super) fn push_undo_snapshot(&mut self) {
@@ -189,23 +221,13 @@ impl TuiAppState {
     pub(super) fn refresh_metrics(&mut self) {
         self.metrics = self.tree.compute_metrics();
         self.selection_revision = self.selection_revision.saturating_add(1);
+        self.focus.refresh_panels(&self.tree, &self.metrics);
     }
 
-    pub(super) fn refresh_open_inspector(&mut self) {
-        if let ActiveModal::Inspector(ins) = &self.modal {
-            let (tab, vh, cursor, note) = (
-                ins.tab(),
-                ins.viewport_height(),
-                ins.cursor(),
-                ins.status_note().map(str::to_owned),
-            );
-            let mut next = InspectorState::new(&self.tree, &self.metrics, tab);
-            next.set_viewport_height(vh);
-            next.set_cursor(cursor);
-            if let Some(msg) = note {
-                next.set_status_note(msg);
-            }
-            self.modal = ActiveModal::Inspector(next);
-        }
+    pub(super) fn refresh_metrics_keep_active_panel(&mut self) {
+        self.metrics = self.tree.compute_metrics();
+        self.selection_revision = self.selection_revision.saturating_add(1);
+        self.focus
+            .refresh_other_panels(self.focus.focused(), &self.tree, &self.metrics);
     }
 }

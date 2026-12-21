@@ -9,7 +9,7 @@ pub use input::{TuiViewportAreas, handle_key_event, handle_mouse_event};
 pub use state::{
     AppExitAction, CopyReport, GitContextSummary, GitUnavailableReason, InspectorState,
     LoadingPhase, LoadingProgress, MemoryProvenance, MemorySaveStatus, PendingLazyDir,
-    TreeNavigator, TuiAppState, UiMode,
+    TreeNavigator, TuiAppState, UiMode, WorkspacePane,
 };
 pub use view::{
     NodeVisualKind, cursor_glyph_style, cursor_row_style, format_token_count, node_label_style,

@@ -1,11 +1,12 @@
-//! Mouse-only operation across tree, header chips, footer commands, panels, Git, and dialogs.
+//! Mouse-only operation across tree, header chips, footer commands, panes, Git, and dialogs.
 
 use cpdir::domain::{
     DirectoryTree, GitHistoryMode, InspectorTab, NaturalExclusion, NaturalSelection, NodeKind,
     TextFileData, TextFileState,
 };
 use cpdir::tui::{
-    AppExitAction, GitContextSummary, TuiAppState, TuiViewportAreas, UiMode, handle_mouse_event,
+    AppExitAction, GitContextSummary, TuiAppState, TuiViewportAreas, UiMode, WorkspacePane,
+    handle_mouse_event,
 };
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -76,7 +77,7 @@ fn tui_mouse_wheel_and_tree_click_navigation() {
 }
 
 #[test]
-fn tui_mouse_inspector_tab_and_row_clicks() {
+fn tui_mouse_split_pane_and_row_clicks() {
     let ws = WorkspaceBuilder::new();
     ws.write_text("src/main.rs", "fn main() {}\n");
     ws.write_text("src/lib.rs", "pub fn lib() {}\n");
@@ -88,6 +89,8 @@ fn tui_mouse_inspector_tab_and_row_clicks() {
     let mut terminal = Terminal::new(TestBackend::new(100, 24)).expect("test terminal");
 
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
+    assert!(layout.is_split);
+
     let docs_row_y = layout.tree_body.y + 2;
     assert!(click_left(&mut state, &layout, 15, docs_row_y));
     assert_eq!(state.metrics().counts.read_files, 2);
@@ -96,9 +99,8 @@ fn tui_mouse_inspector_tab_and_row_clicks() {
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
     assert_eq!(
         state.mode(),
-        UiMode::Inspector {
-            tab: InspectorTab::Unread,
-            scroll: 0,
+        UiMode::Workspace {
+            focused: WorkspacePane::Excluded,
         }
     );
 
@@ -112,26 +114,19 @@ fn tui_mouse_inspector_tab_and_row_clicks() {
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
     assert_eq!(
         state.mode(),
-        UiMode::Inspector {
-            tab: InspectorTab::Discarded,
-            scroll: 0,
+        UiMode::Workspace {
+            focused: WorkspacePane::Discarded,
         }
     );
 
-    let tabs_bar = layout.inspector_tabs;
-    assert!(!click_left(
-        &mut state,
-        &layout,
-        tabs_bar.x + tabs_bar.width - 1,
-        tabs_bar.y
-    ));
-    assert!(matches!(
+    // Clicking the read-only Summary card below [5] Git keeps focus unchanged.
+    assert!(!click_left(&mut state, &layout, 90, 20));
+    assert_eq!(
         state.mode(),
-        UiMode::Inspector {
-            tab: InspectorTab::Discarded,
-            ..
+        UiMode::Workspace {
+            focused: WorkspacePane::Discarded,
         }
-    ));
+    );
 
     let unread_rect = layout.inspector_tab_rect(InspectorTab::Unread);
     assert!(click_left(
@@ -142,7 +137,7 @@ fn tui_mouse_inspector_tab_and_row_clicks() {
     ));
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
 
-    let body = layout.inspector_body;
+    let body = layout.panel_bodies[0];
     assert!(click_left(&mut state, &layout, body.x + 2, body.y));
     assert_eq!(state.metrics().counts.read_files, 3);
 }
@@ -174,17 +169,16 @@ fn tui_mouse_only_drives_header_chips_git_pills_footer_undo_and_confirm_dialog()
     let mut terminal = Terminal::new(TestBackend::new(120, 24)).expect("wide terminal");
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
 
-    // Click Git header chip to open the full-body Git panel and switch mode pills with mouse.
+    // Click Git header chip to focus [5] Git and switch mode pills with mouse.
     let (gx, gy) = find_label_pos(&terminal, "Git: ON");
     assert!(click_left(&mut state, &layout, gx, gy));
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
-    assert!(matches!(
+    assert_eq!(
         state.mode(),
-        UiMode::Inspector {
-            tab: InspectorTab::Git,
-            ..
+        UiMode::Workspace {
+            focused: WorkspacePane::Git,
         }
-    ));
+    );
 
     let (pill_col, pill_row) = find_label_pos(&terminal, "50 (+1.2k)");
     assert!(click_left(&mut state, &layout, pill_col, pill_row));
@@ -192,10 +186,15 @@ fn tui_mouse_only_drives_header_chips_git_pills_footer_undo_and_confirm_dialog()
     assert_eq!(state.git_context_tokens(), 1_200);
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
 
-    // Click `[Tree]` tab, toggle All off via footer, then Undo via footer `[Ctrl+Z] Undo`.
-    let (tx, ty) = find_label_pos(&terminal, " Tree  |");
+    // Click `[1] Tree` pane title, toggle All off via keybar, then Undo via `[Ctrl+Z] Undo`.
+    let (tx, ty) = find_label_pos(&terminal, "[1] Tree");
     assert!(click_left(&mut state, &layout, tx, ty));
-    assert_eq!(state.mode(), UiMode::Tree);
+    assert_eq!(
+        state.mode(),
+        UiMode::Workspace {
+            focused: WorkspacePane::Tree,
+        }
+    );
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
 
     let (ax, ay) = find_label_pos(&terminal, "[a] All");
@@ -211,7 +210,12 @@ fn tui_mouse_only_drives_header_chips_git_pills_footer_undo_and_confirm_dialog()
 
     let (nx, ny) = find_label_pos(&terminal, "Return to tree");
     assert!(click_left(&mut state, &layout, nx, ny));
-    assert_eq!(state.mode(), UiMode::Tree);
+    assert_eq!(
+        state.mode(),
+        UiMode::Workspace {
+            focused: WorkspacePane::Tree,
+        }
+    );
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
 
     let (ux, uy) = find_label_pos(&terminal, "[Ctrl+Z] Undo");
@@ -252,10 +256,10 @@ fn tui_mouse_inspector_tall_viewport_scroll_click_targets_exact_row() {
     let body = layout.inspector_body;
     assert!(usize::from(body.height) > 14);
 
-    let expected_top_idx = match state.mode() {
-        UiMode::Inspector { scroll, .. } => scroll,
-        other => panic!("expected Inspector mode, got {other:?}"),
-    };
+    let expected_top_idx = state
+        .panel_state(InspectorTab::Unread)
+        .expect("unread panel")
+        .scroll();
     assert!(expected_top_idx > 0);
 
     assert!(click_left(&mut state, &layout, body.x + 2, body.y));

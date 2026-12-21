@@ -8,4 +8,5 @@ mod inspector_tabs;
 mod mouse;
 mod proptest_fuzz;
 mod secrets_and_dialogs;
+mod split_dashboard;
 mod tree_view;

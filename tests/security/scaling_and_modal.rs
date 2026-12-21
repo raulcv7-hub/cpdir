@@ -116,7 +116,8 @@ fn end_to_end_secret_scan_tui_modal_select_all_protection_and_xml_output() {
     press_key(&mut state, KeyCode::Char('c'));
     let after_a_modal = draw_and_dump(&mut terminal, &mut state);
     assert!(after_a_modal.contains("- src/keys.ts (1 hit(s))"));
-    assert!(!after_a_modal.contains("cfg/.env"));
+    // Match the modal bullet prefix because split panels still display excluded paths behind it.
+    assert!(!after_a_modal.contains("- cfg/.env"));
 
     press_key(&mut state, KeyCode::Enter);
     let clip = RecordingClipboard::default();
