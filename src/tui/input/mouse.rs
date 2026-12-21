@@ -129,7 +129,7 @@ fn handle_footer_click(
                 }
                 FooterButtonAction::ToggleAll => state.toggle_all_selection(),
                 FooterButtonAction::OpenExcluded => state.open_inspector_tab(InspectorTab::Unread),
-                FooterButtonAction::CycleGit => state.cycle_git_history_mode(),
+                FooterButtonAction::CycleGit => state.open_inspector_tab(InspectorTab::Git),
                 FooterButtonAction::Help => state.toggle_help(),
                 FooterButtonAction::Quit => {
                     if state.inspector().is_some() {

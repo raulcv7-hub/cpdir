@@ -92,7 +92,7 @@ pub(super) fn render_confirm_secrets_modal(
         btn_y,
         &[
             (
-                "[y/Enter]",
+                "[Enter]",
                 " Copy anyway",
                 Color::Rgb(255, 145, 55),
                 DialogButtonAction::ConfirmCopy,
@@ -104,7 +104,7 @@ pub(super) fn render_confirm_secrets_modal(
                 DialogButtonAction::ExcludeSecrets,
             ),
             (
-                "[n/Esc]",
+                "[Esc]",
                 " Return",
                 Color::Rgb(85, 220, 125),
                 DialogButtonAction::Cancel,
@@ -165,13 +165,13 @@ pub(super) fn render_confirm_massive_modal(
         btn_y,
         &[
             (
-                "[y / Enter]",
+                "[Enter]",
                 " Copy anyway",
                 Color::Rgb(255, 145, 55),
                 DialogButtonAction::ConfirmCopy,
             ),
             (
-                "[n / Esc]",
+                "[Esc]",
                 " Return to tree",
                 Color::Rgb(85, 220, 125),
                 DialogButtonAction::Cancel,
@@ -218,13 +218,13 @@ pub(super) fn render_confirm_empty_modal(
         btn_y,
         &[
             (
-                "[y / Enter]",
+                "[Enter]",
                 " Copy anyway",
                 Color::Rgb(255, 145, 55),
                 DialogButtonAction::ConfirmCopy,
             ),
             (
-                "[n / Esc]",
+                "[Esc]",
                 " Return to tree",
                 Color::Rgb(85, 220, 125),
                 DialogButtonAction::Cancel,

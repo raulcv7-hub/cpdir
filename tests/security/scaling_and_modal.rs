@@ -82,7 +82,7 @@ fn end_to_end_secret_scan_tui_modal_select_all_protection_and_xml_output() {
     let initial = draw_and_dump(&mut terminal, &mut state);
     assert!(initial.contains("! Secrets: 1"));
 
-    press_key(&mut state, KeyCode::Enter);
+    press_key(&mut state, KeyCode::Char('c'));
     assert_eq!(
         state.mode(),
         UiMode::ConfirmSecrets {
@@ -93,7 +93,7 @@ fn end_to_end_secret_scan_tui_modal_select_all_protection_and_xml_output() {
     assert!(modal.contains("- src/keys.ts (1 hit(s))"));
     assert!(!modal.contains(&stripe));
 
-    press_key(&mut state, KeyCode::Char('n'));
+    press_key(&mut state, KeyCode::Esc);
     move_cursor_to(&mut state, "src/keys.ts");
     press_key(&mut state, KeyCode::Char(' '));
     let cleared = draw_and_dump(&mut terminal, &mut state);
@@ -113,12 +113,12 @@ fn end_to_end_secret_scan_tui_modal_select_all_protection_and_xml_output() {
     press_key(&mut state, KeyCode::Char('a'));
     assert_eq!(state.metrics().counts.active_secret_files, 1);
 
-    press_key(&mut state, KeyCode::Enter);
+    press_key(&mut state, KeyCode::Char('c'));
     let after_a_modal = draw_and_dump(&mut terminal, &mut state);
     assert!(after_a_modal.contains("- src/keys.ts (1 hit(s))"));
     assert!(!after_a_modal.contains("cfg/.env"));
 
-    press_key(&mut state, KeyCode::Char('y'));
+    press_key(&mut state, KeyCode::Enter);
     let clip = RecordingClipboard::default();
     let outcome = session.export_clipboard(&state, &clip).expect("export xml");
     assert!(matches!(outcome, RunOutcome::Copied { .. }));

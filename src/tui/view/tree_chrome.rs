@@ -1,4 +1,4 @@
-//! Single-line clickable header counters and footer action buttons for the lazygit-style TUI.
+//! Single-line clickable header counters and footer action buttons for the TUI.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -202,7 +202,7 @@ fn build_footer_hints(
     };
     let mut hints = vec![
         FooterHint {
-            key: "[Enter]",
+            key: "[c]",
             label: if compact { " Copy" } else { "" },
             fg: Color::Rgb(85, 220, 125),
             action: FooterButtonAction::Copy,
@@ -226,7 +226,7 @@ fn build_footer_hints(
             action: FooterButtonAction::Undo,
         },
         FooterHint {
-            key: "[Tab]",
+            key: "[f/F]",
             label: if medium { " Fold" } else { "" },
             fg: Color::Rgb(245, 210, 75),
             action: FooterButtonAction::Fold,
@@ -238,7 +238,7 @@ fn build_footer_hints(
             action: FooterButtonAction::ToggleAll,
         },
         FooterHint {
-            key: "[o]",
+            key: "[2]",
             label: if wide {
                 " Excluded"
             } else if medium {
@@ -252,7 +252,7 @@ fn build_footer_hints(
     ];
     if state.has_git_context() {
         hints.push(FooterHint {
-            key: "[g]",
+            key: "[5]",
             label: if compact { " Git" } else { "" },
             fg: toggle_hint_color(state.include_git_context()),
             action: FooterButtonAction::CycleGit,

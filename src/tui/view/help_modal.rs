@@ -14,30 +14,29 @@ pub(super) fn render_help_modal(frame: &mut Frame<'_>, area: Rect, state: &TuiAp
     frame.render_widget(Clear, popup);
 
     let git_line = if state.has_git_context() {
-        "  g / G          Cycle Git Full/50/Off | Open Git panel"
+        "  5 / Left/Right Select Git view and switch Full / 50 / OFF"
     } else if state.is_git_pending() {
-        "  g / G          Git context loading in background..."
+        "  5              Git context loading in background..."
     } else {
-        "  g / G          Git context unavailable outside repositories"
+        "  5              Git context unavailable outside repositories"
     };
 
     let lines = vec![
         Line::raw(""),
         help_row("Navigation", Color::Rgb(110, 210, 255)),
-        Line::raw("  Up/Down, j/k   Move cursor | PgUp/PgDn, Home/End"),
-        Line::raw("  Tab / Left/Right  Fold/unfold folder or jump to parent"),
-        Line::raw("  c / e          Collapse all subfolders / Expand all"),
+        Line::raw("  Up/Down        Move cursor | PgUp/PgDn, Home/End"),
+        Line::raw("  Left/Right     Collapse or jump parent / expand folder"),
+        Line::raw("  f / F          Fold current folder / Toggle fold all"),
         Line::raw(""),
         help_row(
             "Selection & Panels (Keyboard or Mouse)",
             Color::Rgb(85, 220, 125),
         ),
-        Line::raw("  Space          Toggle file or subtree recursively"),
-        Line::raw("  Ctrl+Z         Undo last selection change"),
-        Line::raw("  a / u          Toggle All (defaults)/None | Unselect all"),
-        Line::raw("  o / d / s      Excluded / Discarded / Secrets panels"),
+        Line::raw("  Space          Toggle selection, load deferred, or cycle Git"),
+        Line::raw("  Ctrl+Z / a     Undo last selection | Toggle All (defaults/none)"),
+        Line::raw("  1..5 / Tab     Switch Tree / Excluded / Discarded / Secrets / Git"),
         Line::raw(git_line),
-        Line::raw("  Enter / Esc    Copy strict XML to clipboard | Quit (Ctrl+C)"),
+        Line::raw("  c / Esc        Copy XML to clipboard | Back / Quit (Ctrl+C)"),
         Line::raw(""),
         help_row(
             "Colors (Blue = Folder, Hue = Tokens, Bright = Active)",

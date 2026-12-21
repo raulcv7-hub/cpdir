@@ -135,13 +135,13 @@ pub(super) fn render_copy_error_modal(
         btn_y,
         &[
             (
-                "[r / Enter]",
+                "[Enter]",
                 " Retry",
                 Color::Rgb(255, 145, 55),
                 DialogButtonAction::RetryCopy,
             ),
             (
-                "[n / Esc]",
+                "[Esc]",
                 " Return to tree",
                 Color::Rgb(85, 220, 125),
                 DialogButtonAction::Cancel,

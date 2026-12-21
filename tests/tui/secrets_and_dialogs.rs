@@ -54,7 +54,7 @@ fn tui_secret_warnings_inspector_tab_git_tokens_and_exclude_action() {
     let initial = draw_and_dump(&mut terminal, &mut state);
     assert!(initial.contains("Tokens: 1.8k"));
     assert!(initial.contains("Git: ON (+1.4k)"));
-    assert!(initial.contains("[g] Git"));
+    assert!(initial.contains("[5] Git"));
     assert!(initial.contains("[!]"));
     assert!(!initial.contains("! Secrets:"));
     assert_eq!(
@@ -62,13 +62,14 @@ fn tui_secret_warnings_inspector_tab_git_tokens_and_exclude_action() {
         Some(Color::Rgb(115, 72, 145))
     );
 
-    press_key(&mut state, KeyCode::Char('g'));
+    press_key(&mut state, KeyCode::Char('5'));
+    press_key(&mut state, KeyCode::Char(' '));
     let after_git_off = draw_and_dump(&mut terminal, &mut state);
     assert!(!state.include_git_context());
     assert!(after_git_off.contains("Tokens: 400"));
     assert!(after_git_off.contains("Git: OFF"));
 
-    press_key(&mut state, KeyCode::Char('s'));
+    press_key(&mut state, KeyCode::Char('4'));
     let sec_tab = draw_and_dump(&mut terminal, &mut state);
     assert!(sec_tab.contains("Secrets (1)"));
     assert!(sec_tab.contains("[AwsAccessKey] .env:4"));
@@ -77,7 +78,7 @@ fn tui_secret_warnings_inspector_tab_git_tokens_and_exclude_action() {
     assert_eq!(state.metrics().counts.active_secret_files, 1);
     press_key(&mut state, KeyCode::Esc);
 
-    press_key(&mut state, KeyCode::Enter);
+    press_key(&mut state, KeyCode::Char('c'));
     assert_eq!(
         state.mode(),
         UiMode::ConfirmSecrets {
@@ -88,8 +89,8 @@ fn tui_secret_warnings_inspector_tab_git_tokens_and_exclude_action() {
     assert!(modal.contains("- .env (1 hit(s)) - line 4 [AwsAccessKey]"));
     assert!(modal.contains("[x] Exclude flagged"));
 
-    // Pressing 's' inside ConfirmSecrets must NOT silently confirm copy.
-    press_key(&mut state, KeyCode::Char('s'));
+    // Unbound keys inside ConfirmSecrets must NOT silently confirm copy.
+    press_key(&mut state, KeyCode::Char('y'));
     assert_eq!(state.exit_action(), None);
     assert_eq!(
         state.mode(),
@@ -110,8 +111,8 @@ fn tui_secret_warnings_inspector_tab_git_tokens_and_exclude_action() {
         find_substring_fg(&terminal, ".env"),
         Some(Color::Rgb(205, 130, 255))
     );
+    press_key(&mut guarded, KeyCode::Char('c'));
     press_key(&mut guarded, KeyCode::Enter);
-    press_key(&mut guarded, KeyCode::Char('y'));
     assert_eq!(guarded.exit_action(), Some(AppExitAction::CopyToClipboard));
 }
 
@@ -183,7 +184,7 @@ fn tui_copy_success_ignores_release_repeat_modifiers_and_copy_error_preserves_st
     assert!(err_screen.contains("Copy Failed"));
     assert!(err_screen.contains("clipboard locked"));
     assert!(err_screen.contains("Your selection was preserved."));
-    press_key(&mut err_state, KeyCode::Char('r'));
+    press_key(&mut err_state, KeyCode::Enter);
     assert_eq!(
         err_state.exit_action(),
         Some(AppExitAction::CopyToClipboard)
@@ -197,7 +198,7 @@ fn tui_copy_success_ignores_release_repeat_modifiers_and_copy_error_preserves_st
 }
 
 #[test]
-fn tui_help_modal_unselect_loading_view_and_empty_copy_guard() {
+fn tui_help_modal_fold_toggle_loading_view_and_empty_copy_guard() {
     let mut tree = DirectoryTree::new("workspace");
     let sub = tree.add_dir(DirectoryTree::ROOT, "sub", true).expect("sub");
     tree.add_text_file(
@@ -214,33 +215,33 @@ fn tui_help_modal_unselect_loading_view_and_empty_copy_guard() {
     assert_eq!(state.mode(), UiMode::Help);
     let help = draw_and_dump(&mut terminal, &mut state);
     assert!(help.contains("Help - Press Esc, ?, or click to close"));
-    assert!(help.contains("a / u"));
+    assert!(help.contains("f / F"));
     assert!(help.contains("Secret[!]"));
 
     press_key(&mut state, KeyCode::Esc);
     assert_eq!(state.mode(), UiMode::Tree);
 
-    press_key(&mut state, KeyCode::Char('c'));
+    press_key(&mut state, KeyCode::Char('F'));
     assert_eq!(state.visible_rows().len(), 2);
-    press_key(&mut state, KeyCode::Char('e'));
+    press_key(&mut state, KeyCode::Char('F'));
     assert_eq!(state.visible_rows().len(), 3);
     press_key(&mut state, KeyCode::End);
     assert_eq!(state.cursor(), 2);
     press_key(&mut state, KeyCode::Home);
     assert_eq!(state.cursor(), 0);
 
-    press_key(&mut state, KeyCode::Char('u'));
+    press_key(&mut state, KeyCode::Char('a'));
     assert_eq!(state.metrics().counts.read_files, 0);
-    press_key(&mut state, KeyCode::Enter);
+    press_key(&mut state, KeyCode::Char('c'));
     assert_eq!(state.mode(), UiMode::ConfirmEmptyCopy);
     assert!(draw_and_dump(&mut terminal, &mut state).contains("0 files are selected"));
 
-    press_key(&mut state, KeyCode::Char('n'));
+    press_key(&mut state, KeyCode::Esc);
     assert_eq!(state.mode(), UiMode::Tree);
     assert_eq!(state.exit_action(), None);
 
+    press_key(&mut state, KeyCode::Char('c'));
     press_key(&mut state, KeyCode::Enter);
-    press_key(&mut state, KeyCode::Char('y'));
     assert_eq!(state.exit_action(), Some(AppExitAction::CopyToClipboard));
 
     let mut prog = LoadingProgress::new("vulkan_engine");

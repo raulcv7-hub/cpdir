@@ -1,4 +1,4 @@
-//! Pure key-event dispatcher translating `crossterm` inputs into [`TuiAppState`] transitions.
+//! Pure non-Vim keyboard dispatcher with unified `Space` toggle and dedicated `c` copy.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
@@ -35,99 +35,80 @@ pub fn handle_key_event(state: &mut TuiAppState, key: KeyEvent) {
 
     match state.mode() {
         UiMode::Tree => handle_tree_key(state, key.code),
-        UiMode::Inspector { .. } => handle_inspector_key(state, key.code),
+        UiMode::Inspector { tab, .. } => handle_inspector_key(state, tab, key.code),
         UiMode::Help => handle_help_key(state, key.code),
-        UiMode::ConfirmEmptyCopy | UiMode::ConfirmMassive { .. } => {
+        UiMode::ConfirmEmptyCopy | UiMode::ConfirmMassive { .. } | UiMode::CopyError => {
             handle_confirm_key(state, key.code, false);
         }
         UiMode::ConfirmSecrets { .. } => handle_confirm_key(state, key.code, true),
-        UiMode::CopyError => handle_copy_error_key(state, key.code),
         UiMode::CopySuccess => {}
     }
 }
 
 fn handle_tree_key(state: &mut TuiAppState, code: KeyCode) {
     match code {
-        KeyCode::Up | KeyCode::Char('k' | 'K') => state.nav_mut().move_up(),
-        KeyCode::Down | KeyCode::Char('j' | 'J') => state.nav_mut().move_down(),
+        KeyCode::Up => state.nav_mut().move_up(),
+        KeyCode::Down => state.nav_mut().move_down(),
         KeyCode::Home => state.nav_mut().move_home(),
         KeyCode::End => state.nav_mut().move_end(),
         KeyCode::PageUp => state.nav_mut().page_up(15),
         KeyCode::PageDown => state.nav_mut().page_down(15),
-        KeyCode::Right | KeyCode::Char('l' | 'L') => state.expand_or_enter_at_cursor(),
-        KeyCode::Left | KeyCode::Char('h' | 'H') => state.collapse_or_jump_parent(),
-        KeyCode::Tab => state.toggle_expand_at_cursor(),
-        KeyCode::Char('c' | 'C') => state.collapse_all(),
-        KeyCode::Char('e' | 'E') => state.expand_all(),
+        KeyCode::Right => state.expand_or_enter_at_cursor(),
+        KeyCode::Left => state.collapse_or_jump_parent(),
+        KeyCode::Tab => state.cycle_inspector_tab(true),
+        KeyCode::BackTab => state.cycle_inspector_tab(false),
+        KeyCode::Char('f') | KeyCode::Enter => state.toggle_expand_at_cursor(),
+        KeyCode::Char('F') => state.toggle_fold_all(),
         KeyCode::Char(' ') => state.toggle_selection_at_cursor(),
         KeyCode::Char('a' | 'A') => state.toggle_all_selection(),
-        KeyCode::Char('u' | 'U') => state.unselect_all(),
-        KeyCode::Char('g') => state.cycle_git_history_mode(),
-        KeyCode::Char('G') => state.open_inspector_tab(InspectorTab::Git),
-        KeyCode::Char('o' | 'O' | 'i' | 'I' | 'n' | 'N') => {
-            state.open_inspector_tab(InspectorTab::Unread);
-        }
-        KeyCode::Char('d' | 'D') => state.open_inspector_tab(InspectorTab::Discarded),
-        KeyCode::Char('s' | 'S') => state.open_inspector_tab(InspectorTab::Secrets),
+        KeyCode::Char('c' | 'C') => state.request_copy(),
+        KeyCode::Char('2') => state.open_inspector_tab(InspectorTab::Unread),
+        KeyCode::Char('3') => state.open_inspector_tab(InspectorTab::Discarded),
+        KeyCode::Char('4') => state.open_inspector_tab(InspectorTab::Secrets),
+        KeyCode::Char('5') => state.open_inspector_tab(InspectorTab::Git),
         KeyCode::Char('?') => state.toggle_help(),
-        KeyCode::Enter => state.request_copy(),
-        KeyCode::Esc | KeyCode::Char('q' | 'Q') => state.cancel_exit(),
+        KeyCode::Esc => state.cancel_exit(),
         _ => {}
     }
 }
 
-fn handle_inspector_key(state: &mut TuiAppState, code: KeyCode) {
+fn handle_inspector_key(state: &mut TuiAppState, tab: InspectorTab, code: KeyCode) {
     match code {
-        KeyCode::Up | KeyCode::Char('k' | 'K') => state.scroll_inspector(-1),
-        KeyCode::Down | KeyCode::Char('j' | 'J') => state.scroll_inspector(1),
+        KeyCode::Up => state.scroll_inspector(-1),
+        KeyCode::Down => state.scroll_inspector(1),
         KeyCode::Home => state.inspector_home(),
         KeyCode::End => state.inspector_end(),
         KeyCode::PageUp => state.scroll_inspector(-15),
         KeyCode::PageDown => state.scroll_inspector(15),
-        KeyCode::Tab | KeyCode::Right | KeyCode::Char('l' | 'L') => {
-            state.cycle_inspector_tab(true);
-        }
-        KeyCode::BackTab | KeyCode::Left | KeyCode::Char('h' | 'H') => {
-            state.cycle_inspector_tab(false);
-        }
-        KeyCode::Char('t' | 'T' | 'q' | 'Q') | KeyCode::Esc => state.close_modal(),
-        KeyCode::Char('o' | 'O' | 'n' | 'N') => state.open_inspector_tab(InspectorTab::Unread),
-        KeyCode::Char('d' | 'D') => state.open_inspector_tab(InspectorTab::Discarded),
-        KeyCode::Char('s' | 'S') => state.open_inspector_tab(InspectorTab::Secrets),
-        KeyCode::Char('g') => state.cycle_git_history_mode(),
-        KeyCode::Char('G') => state.open_inspector_tab(InspectorTab::Git),
+        KeyCode::Left if tab == InspectorTab::Git => state.step_git_history_mode(false),
+        KeyCode::Right if tab == InspectorTab::Git => state.step_git_history_mode(true),
+        KeyCode::Tab => state.cycle_inspector_tab(true),
+        KeyCode::BackTab => state.cycle_inspector_tab(false),
+        KeyCode::Char('1') | KeyCode::Esc => state.close_modal(),
+        KeyCode::Char('2') => state.open_inspector_tab(InspectorTab::Unread),
+        KeyCode::Char('3') => state.open_inspector_tab(InspectorTab::Discarded),
+        KeyCode::Char('4') => state.open_inspector_tab(InspectorTab::Secrets),
+        KeyCode::Char('5') => state.open_inspector_tab(InspectorTab::Git),
         KeyCode::Char(' ') => state.toggle_inspector_selection(),
+        KeyCode::Char('a' | 'A') => state.toggle_all_selection(),
+        KeyCode::Char('c' | 'C') => state.request_copy(),
         KeyCode::Enter => state.jump_to_inspector_entry(),
+        KeyCode::Char('?') => state.toggle_help(),
         _ => {}
     }
 }
 
 fn handle_help_key(state: &mut TuiAppState, code: KeyCode) {
-    if matches!(
-        code,
-        KeyCode::Esc | KeyCode::Enter | KeyCode::Char('?' | 'q' | 'Q')
-    ) {
+    if matches!(code, KeyCode::Esc | KeyCode::Enter | KeyCode::Char('?')) {
         state.close_modal();
     }
 }
 
 fn handle_confirm_key(state: &mut TuiAppState, code: KeyCode, allow_exclude_secrets: bool) {
     match code {
-        KeyCode::Enter | KeyCode::Char('y' | 'Y') => {
-            state.confirm_copy_anyway();
-        }
-        KeyCode::Char('x' | 'X') if allow_exclude_secrets => {
-            state.exclude_active_secret_files();
-        }
-        KeyCode::Esc | KeyCode::Char('n' | 'N' | 'q' | 'Q') => state.close_modal(),
-        _ => {}
-    }
-}
-
-fn handle_copy_error_key(state: &mut TuiAppState, code: KeyCode) {
-    match code {
-        KeyCode::Enter | KeyCode::Char('r' | 'R') => state.confirm_copy_anyway(),
-        KeyCode::Esc | KeyCode::Char('n' | 'N' | 'b' | 'B' | 'q' | 'Q') => state.close_modal(),
+        KeyCode::Enter => state.confirm_copy_anyway(),
+        KeyCode::Char('x' | 'X') if allow_exclude_secrets => state.exclude_active_secret_files(),
+        KeyCode::Esc => state.close_modal(),
         _ => {}
     }
 }

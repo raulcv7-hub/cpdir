@@ -234,4 +234,21 @@ impl ContextTokenState {
             };
         }
     }
+
+    pub(super) fn step_git_history_mode(&mut self, forward: bool) {
+        if let GitContextStatus::Ready { mode, summary, .. } = &mut self.git {
+            let has_over_50 = summary.commit_count > DEFAULT_GIT_RECENT_COMMIT_PRESET;
+            *mode = match (*mode, forward, has_over_50) {
+                (GitHistoryMode::Full, true, true) | (GitHistoryMode::Off, false, true) => {
+                    GitHistoryMode::Recent50
+                }
+                (GitHistoryMode::Full, true, false)
+                | (GitHistoryMode::Recent50 | GitHistoryMode::Off, true, _) => GitHistoryMode::Off,
+                (GitHistoryMode::Off, false, false)
+                | (GitHistoryMode::Recent50 | GitHistoryMode::Full, false, _) => {
+                    GitHistoryMode::Full
+                }
+            };
+        }
+    }
 }

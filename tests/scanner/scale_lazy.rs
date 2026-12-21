@@ -75,16 +75,16 @@ fn massive_ignored_workspace_skips_eager_reads_and_expands_outputs_lazily() {
             if d.load_state == DirLoadState::LazyIgnored(NaturalExclusion::RepomixIgnore)
     ));
 
-    // Expanding `outputs/` loads its immediate children without reading or selecting files.
+    // Expanding `outputs/` with `f` loads immediate children without reading or selecting files.
     move_cursor_to(&mut state, "outputs");
-    press_key(&mut state, KeyCode::Tab);
+    press_key(&mut state, KeyCode::Char('f'));
     assert!(session.process_pending_work(&mut state, DEFAULT_RESCAN_MAX_ENTRIES));
     assert_eq!(state.metrics().counts.read_files, 3);
     assert_eq!(session.contents().len(), 3);
 
     // Expanding one batch and selecting one single artifact hydrates ONLY that artifact.
     move_cursor_to(&mut state, "outputs/batch_0");
-    press_key(&mut state, KeyCode::Tab);
+    press_key(&mut state, KeyCode::Char('f'));
     assert!(session.process_pending_work(&mut state, DEFAULT_RESCAN_MAX_ENTRIES));
     assert_eq!(session.contents().len(), 3);
 

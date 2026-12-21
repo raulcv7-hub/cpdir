@@ -30,7 +30,7 @@ fn tui_discarded_tab_reingests_pruned_dir_collapsed_and_unselected() {
     assert_eq!(state.metrics().counts.read_files, 2);
     assert_eq!(state.metrics().counts.discarded_items, 2);
 
-    press_key(&mut state, KeyCode::Char('d'));
+    press_key(&mut state, KeyCode::Char('3'));
     assert!(draw_and_dump(&mut terminal, &mut state).contains("apps/web/dist/"));
 
     press_key(&mut state, KeyCode::Down);
@@ -90,7 +90,7 @@ fn tui_discarded_tab_reingests_pruned_dir_collapsed_and_unselected() {
     );
 
     move_cursor_to(&mut state, "apps/web/dist");
-    press_key(&mut state, KeyCode::Tab);
+    press_key(&mut state, KeyCode::Char('f'));
     move_cursor_to(&mut state, "apps/web/dist/bundle.js");
     press_key(&mut state, KeyCode::Char(' '));
 

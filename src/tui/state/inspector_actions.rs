@@ -22,13 +22,32 @@ impl TuiAppState {
         self.modal = ActiveModal::Inspector(next);
     }
 
-    /// Cycles the active panel tab forward or backward, hiding `Git` outside repositories.
+    /// Cycles across panel tabs (`Excluded -> Discarded -> Secrets -> [Git] -> Tree`), wrapping
+    /// cleanly back to `Tree`.
     pub fn cycle_inspector_tab(&mut self, forward: bool) {
         let ActiveModal::Inspector(ins) = &self.modal else {
+            let target = if forward {
+                InspectorTab::Unread
+            } else if self.has_git_context() {
+                InspectorTab::Git
+            } else {
+                InspectorTab::Secrets
+            };
+            self.open_inspector_tab(target);
             return;
         };
         let has_git = self.has_git_context();
         let current = ins.tab();
+        let return_to_tree = matches!(
+            (current, forward, has_git),
+            (InspectorTab::Git, true, _)
+                | (InspectorTab::Secrets, true, false)
+                | (InspectorTab::Unread, false, _)
+        );
+        if return_to_tree {
+            self.close_modal();
+            return;
+        }
         let next = if forward {
             current.next_for(has_git)
         } else {
@@ -125,7 +144,7 @@ impl TuiAppState {
             return;
         };
         if ins.tab() == InspectorTab::Git {
-            self.modal = ActiveModal::None;
+            self.cycle_git_history_mode();
             return;
         }
         let Some(node_id) = ins.selected_entry().and_then(InspectorEntry::node_id) else {

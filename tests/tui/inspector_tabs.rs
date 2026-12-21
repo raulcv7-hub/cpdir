@@ -25,7 +25,7 @@ fn tui_unified_inspector_tabs_toggle_and_jump_to_collapsed_folder() {
     let mut state = TuiAppState::new(scan.tree, false);
     let mut terminal = Terminal::new(TestBackend::new(105, 24)).expect("test terminal");
 
-    press_key(&mut state, KeyCode::Char('d'));
+    press_key(&mut state, KeyCode::Char('3'));
     assert_eq!(
         state.mode(),
         UiMode::Inspector {
@@ -40,17 +40,17 @@ fn tui_unified_inspector_tabs_toggle_and_jump_to_collapsed_folder() {
     assert!(disc_view.contains("[UTF8]"));
     assert!(!disc_view.contains("Git ("));
 
-    press_key(&mut state, KeyCode::Char('n'));
+    press_key(&mut state, KeyCode::Char('2'));
     let unread_view = draw_and_dump(&mut terminal, &mut state);
     assert!(unread_view.contains("Excluded (2)"));
     assert!(unread_view.contains("[DIR] logs/ (2 files"));
 
-    // Toggle entire ignored `logs/` folder ON straight from the Excluded panel via Space.
+    // Toggle entire ignored `logs/` folder ON straight from Excluded via Space.
     press_key(&mut state, KeyCode::Char(' '));
     assert_eq!(state.metrics().counts.read_files, 4);
     assert_eq!(state.metrics().counts.unread_files, 0);
 
-    // Move to `logs/trace.log` inside Excluded and press Enter -> expands `logs/` and jumps cursor.
+    // Move to `logs/trace.log` inside Excluded and press Enter -> expands `logs/` and jumps.
     press_key(&mut state, KeyCode::Down);
     press_key(&mut state, KeyCode::Down);
     press_key(&mut state, KeyCode::Enter);
@@ -61,7 +61,7 @@ fn tui_unified_inspector_tabs_toggle_and_jump_to_collapsed_folder() {
         "logs/trace.log"
     );
 
-    press_key(&mut state, KeyCode::Char('i'));
+    press_key(&mut state, KeyCode::Tab);
     press_key(&mut state, KeyCode::Tab);
     press_key(&mut state, KeyCode::Tab);
     assert!(matches!(
@@ -71,7 +71,7 @@ fn tui_unified_inspector_tabs_toggle_and_jump_to_collapsed_folder() {
             ..
         }
     ));
-    press_key(&mut state, KeyCode::Left);
+    press_key(&mut state, KeyCode::BackTab);
     assert!(matches!(
         state.mode(),
         UiMode::Inspector {

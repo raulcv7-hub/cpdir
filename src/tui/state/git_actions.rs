@@ -125,4 +125,9 @@ impl TuiAppState {
     pub fn cycle_git_history_mode(&mut self) {
         self.context.cycle_git_history_mode();
     }
+
+    /// Steps Git history mode right toward `Off` (`forward = true`) or left toward `Full`.
+    pub fn step_git_history_mode(&mut self, forward: bool) {
+        self.context.step_git_history_mode(forward);
+    }
 }

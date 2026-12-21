@@ -92,7 +92,7 @@ fn tui_mouse_inspector_tab_and_row_clicks() {
     assert!(click_left(&mut state, &layout, 15, docs_row_y));
     assert_eq!(state.metrics().counts.read_files, 2);
 
-    press_key(&mut state, KeyCode::Char('i'));
+    press_key(&mut state, KeyCode::Char('2'));
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
     assert_eq!(
         state.mode(),
@@ -192,7 +192,7 @@ fn tui_mouse_only_drives_header_chips_git_pills_footer_undo_and_confirm_dialog()
     assert_eq!(state.git_context_tokens(), 1_200);
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
 
-    // Click `[Tree]` tab (disambiguated from border title), toggle All off, then Undo via footer.
+    // Click `[Tree]` tab, toggle All off via footer, then Undo via footer `[Ctrl+Z] Undo`.
     let (tx, ty) = find_label_pos(&terminal, " Tree  |");
     assert!(click_left(&mut state, &layout, tx, ty));
     assert_eq!(state.mode(), UiMode::Tree);
@@ -203,8 +203,8 @@ fn tui_mouse_only_drives_header_chips_git_pills_footer_undo_and_confirm_dialog()
     assert_eq!(state.metrics().counts.read_files, 0);
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
 
-    // Clicking `[Enter] Copy` with 0 selected opens Empty Selection dialog; click Cancel, then Undo.
-    let (cx, cy) = find_label_pos(&terminal, "[Enter] Copy");
+    // Clicking `[c] Copy` with 0 selected opens Empty Selection dialog; click Cancel, then Undo.
+    let (cx, cy) = find_label_pos(&terminal, "[c] Copy");
     assert!(click_left(&mut state, &layout, cx, cy));
     assert_eq!(state.mode(), UiMode::ConfirmEmptyCopy);
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
@@ -244,7 +244,7 @@ fn tui_mouse_inspector_tall_viewport_scroll_click_targets_exact_row() {
     let mut layout = TuiViewportAreas::default();
     let mut terminal = Terminal::new(TestBackend::new(100, 36)).expect("tall test terminal");
 
-    press_key(&mut state, KeyCode::Char('i'));
+    press_key(&mut state, KeyCode::Char('2'));
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);
     press_key(&mut state, KeyCode::End);
     draw_screen_with_layout(&mut terminal, &mut state, &mut layout);

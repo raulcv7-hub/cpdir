@@ -46,7 +46,7 @@ fn tui_tree_workflow_verifies_colors_undo_folding_release_guard_and_final_xml() 
     assert!(initial.contains("Tokens:"));
     assert!(!initial.contains("700.0k"));
     assert!(!initial.contains("Git:"));
-    assert!(!initial.contains("[g] Git"));
+    assert!(!initial.contains("[5] Git"));
     assert!(!initial.contains("Path:"));
     assert!(initial.contains("Read: 3"));
     assert!(initial.contains("Excluded: 2"));
@@ -94,10 +94,10 @@ fn tui_tree_workflow_verifies_colors_undo_folding_release_guard_and_final_xml() 
         Some(Color::Rgb(85, 125, 165))
     );
 
-    press_key(&mut state, KeyCode::Tab);
+    press_key(&mut state, KeyCode::Char('f'));
     assert!(!draw_and_dump(&mut terminal, &mut state).contains("helper.rs"));
 
-    press_key(&mut state, KeyCode::Enter);
+    press_key(&mut state, KeyCode::Char('c'));
     assert_eq!(state.exit_action(), Some(AppExitAction::CopyToClipboard));
 
     let xml = render_strict_xml(&state.into_tree(), &scan.contents, None).expect("xml");
@@ -148,9 +148,9 @@ fn tui_cursor_row_removes_dim_and_toggle_fold_all_cycles_cleanly() {
     assert_eq!(state.metrics().counts.read_files, 2);
     assert!(!state.can_undo());
 
-    state.toggle_fold_all();
+    press_key(&mut state, KeyCode::Char('F'));
     assert!(!state.tree().has_expanded_subdir());
-    state.toggle_fold_all();
+    press_key(&mut state, KeyCode::Char('F'));
     assert!(state.tree().has_expanded_subdir());
 }
 
@@ -291,7 +291,7 @@ fn tui_responsive_layout_pins_badges_on_narrow_terminals_and_scrolls() {
     let screen = draw_and_dump(&mut terminal, &mut state);
     assert!(screen.contains("! Secrets: 1"));
     assert!(screen.contains("Git: ON"));
-    assert!(screen.contains("[g] Git"));
+    assert!(screen.contains("[5] Git"));
     assert!(screen.contains("[Esc] Quit"));
     assert!(screen.contains("… (420) [.gitignore] [!]"));
     assert!(screen.contains("├─") || screen.contains("└─"));
